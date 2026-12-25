@@ -657,6 +657,10 @@ mod simulation_experimental;
 // symbol_picture, symbol_selection, symbol_origin and symbol_import
 // queries (mitcad#6225).
 mod symbols;
+// The bend_board query: what a Bend Board feature's bend gives.
+mod bend_board;
+// A bent board's two shapes: `switch_board` and `board_states`.
+mod board_switch;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -1661,6 +1665,11 @@ named_enum! {
             /// A direction (any length) in the body's own coordinates.
             #[serde(default)]
             down: Option<[f64; 3]>,
+        },
+        // A bent board switched between flat and bent (`board_switch.rs`).
+        "switch_board" => SwitchBoard {
+            body: BodyUid,
+            to: board_switch::Shape,
         },
         // The order a sheet's bends are made in (mitcad#3124,
         // `document/flat_patterns.rs`): picked bends numbered from `first`,
@@ -2957,6 +2966,12 @@ named_enum! {
         "symbol_selection" => SymbolSelection(symbols::SymbolSelectionQuery),
         "symbol_origin" => SymbolOrigin(symbols::SymbolOriginQuery),
         "symbol_import" => SymbolImport(symbols::SymbolImportQuery),
+        // A Bend Board feature's bends and hinges, or the previewed one's
+        // (`bend_board.rs`).
+        "bend_board" => BendBoard(bend_board::BendBoardQuery),
+        // The boards a Bend Board bent and the shape each has
+        // (`board_switch.rs`).
+        "board_states" => BoardStates(board_switch::BoardStatesQuery),
     }
 }
 
@@ -4380,6 +4395,9 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::SymbolSelection(query) => symbols::selection_json(self, &query)?,
             Query::SymbolOrigin(query) => symbols::origin_json(self, &query)?,
             Query::SymbolImport(query) => symbols::import_json(self, &query)?,
+            // A Bend Board feature's bends and hinges.
+            Query::BendBoard(query) => bend_board::bend_board_json(self, &query)?,
+            Query::BoardStates(_) => board_switch::board_states_json(self),
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -5873,6 +5891,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 json!({"grain": self.body_own_grain(uid)})
             }
             Command::ExportQuotePackage(command) => quote_package::export(self, &command)?,
+            Command::SwitchBoard { body, to } => board_switch::switch_board(self, body, to)?,
         })
     }
 
@@ -6088,6 +6107,13 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             let mut layout = json!({});
             kerf_cuts::add_layout(&mut layout, &output);
             value["kerf_cuts"] = layout;
+        }
+        // A Bend Board feature's bends, as the `bend_board` query gives them,
+        // for its panel's result lines.
+        if let Some(output) = self.preview_bend_board() {
+            let mut report = json!({});
+            bend_board::add_report(&mut report, &output);
+            value["bend_board"] = report;
         }
         if let Some(choice) = auto {
             value["auto_operation"] =

@@ -232,6 +232,16 @@ CommandDef weldCommand(const CommandContext& context);
 // KerfCutsCommands.cpp (mitcad/Mitcad#964): Kerf Cuts in the Solid tab's
 // Modify group, kerfs cut into a board so that it bends to a radius.
 CommandDef kerfCutsCommand(const CommandContext& context);
+// BendBoardCommands.cpp: Bend Board in the Solid tab's Modify group, right
+// after Kerf Cuts, bends a board the Kerf Cuts cut around each kerf.
+CommandDef bendBoardCommand(const CommandContext& context);
+// BoardSwitchCommands.cpp: Flatten Board and Bend Again in the Solid tab's
+// Modify group, right after Bend Board, actions that switch the bent board
+// `selection` is on (or the only one there is) to its other shape.
+CommandDef flattenBoardCommand(const CommandContext& context, DocumentHost& host,
+                               std::function<Selection()> selection);
+CommandDef bendAgainCommand(const CommandContext& context, DocumentHost& host,
+                            std::function<Selection()> selection);
 
 // CaseworkCommand.cpp (mitcad#2604): Casework in the Build tab's Profile
 // group, a cabinet, a box or a drawer of wooden panels joined by Wood

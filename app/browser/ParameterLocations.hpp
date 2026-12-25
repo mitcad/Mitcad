@@ -82,6 +82,12 @@ struct ParameterReference {
 };
 // The `parameter_locations` answer by parameter name.
 QHash<QString, QVector<ParameterReference>> readParameterLocations(const QJsonObject& answer);
+// Whether the feature `uid` has a value that Edit Parameters can change: a
+// field with a parameter, its own or a user parameter, whose place leads to
+// the feature. Those are its own fields and, of a sketch it uses, the values
+// that are no dimensions: its patterns', offsets' and conics'. The sketch's
+// dimensions do not count.
+bool featureHasValues(const QHash<QString, QVector<ParameterReference>>& references, const QString& uid);
 
 // A heading of a grouped view and what is under it.
 struct ParameterHeading {

@@ -4185,11 +4185,24 @@ impl<K: Kernel> Document<K> {
         machine: Option<&CamMachine>,
         op: &CamOperation,
     ) -> u128 {
-        self.cam_fingerprint_known(setup, sf, machine, op, &mut BTreeMap::new())
+        self.cam_fingerprint_with(setup, sf, machine, op, &|body| self.body_version(body))
     }
 
-    /// [`Self::cam_fingerprint`] with those of the setup's operations worked
-    /// out so far, by id: an operation that follows the ones before it (a
+    /// [`Self::cam_fingerprint`] with the bodies' versions as `version` gives
+    /// them.
+    fn cam_fingerprint_with(
+        &self,
+        setup: &CamSetup,
+        sf: &Result<SetupFrame, String>,
+        machine: Option<&CamMachine>,
+        op: &CamOperation,
+        version: &dyn Fn(BodyUid) -> Option<u128>,
+    ) -> u128 {
+        self.cam_fingerprint_known(setup, sf, machine, op, version, &mut BTreeMap::new())
+    }
+
+    /// [`Self::cam_fingerprint_with`] with those of the setup's operations
+    /// worked out so far, by id: an operation that follows the ones before it (a
     /// drilling with Auto Top, a rest machining) takes theirs from there.
     /// Without that each such operation would work out all before it again,
     /// twice the work for every one more.
@@ -4199,12 +4212,13 @@ impl<K: Kernel> Document<K> {
         sf: &Result<SetupFrame, String>,
         machine: Option<&CamMachine>,
         op: &CamOperation,
+        version: &dyn Fn(BodyUid) -> Option<u128>,
         known: &mut BTreeMap<u32, u128>,
     ) -> u128 {
         if let Some(fingerprint) = known.get(&op.id) {
             return *fingerprint;
         }
-        let fingerprint = self.cam_fingerprint_afresh(setup, sf, machine, op, known);
+        let fingerprint = self.cam_fingerprint_afresh(setup, sf, machine, op, version, known);
         known.insert(op.id, fingerprint);
         fingerprint
     }
@@ -4216,6 +4230,7 @@ impl<K: Kernel> Document<K> {
         sf: &Result<SetupFrame, String>,
         machine: Option<&CamMachine>,
         op: &CamOperation,
+        version: &dyn Fn(BodyUid) -> Option<u128>,
         known: &mut BTreeMap<u32, u128>,
     ) -> u128 {
         // A drilling's Hole Selection (H1b): the holes it finds now are
@@ -4304,7 +4319,7 @@ impl<K: Kernel> Document<K> {
                 _ => None,
             });
             for b in bodies {
-                f.option(self.body_version(b.body), |f, v| {
+                f.option(version(b.body), |f, v| {
                     f.u128(v);
                 });
                 match self.cam_body_placed(&b) {
@@ -4350,10 +4365,12 @@ impl<K: Kernel> Document<K> {
             match v_carve::v_carve_of(&self.state.cam, setup, op) {
                 Ok(carve) => {
                     f.u128(u128::from(carve.id));
-                    f.u128(self.cam_fingerprint_known(setup, sf, machine, carve, known));
+                    f.u128(self.cam_fingerprint_known(setup, sf, machine, carve, version, known));
                     for earlier in v_carve::clearances_before(setup, carve.id, op.id) {
                         f.u128(u128::from(earlier.id));
-                        f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
+                        f.u128(
+                            self.cam_fingerprint_known(setup, sf, machine, earlier, version, known),
+                        );
                     }
                 }
                 Err(e) => {
@@ -4361,7 +4378,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
             if let Stock::Body { body, occurrence } = &setup.stock {
-                f.option(self.body_version(*body), |f, v| {
+                f.option(version(*body), |f, v| {
                     f.u128(v);
                 });
                 let placed = self.cam_body_placed(&CamBody {
@@ -4414,7 +4431,7 @@ impl<K: Kernel> Document<K> {
                 .filter(|o| !o.suppressed)
             {
                 f.u128(u128::from(earlier.id));
-                f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
+                f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, version, known));
             }
         }
         // A rest machining from earlier operations follows what they cut
@@ -4428,7 +4445,9 @@ impl<K: Kernel> Document<K> {
                 Ok(upstream) => {
                     for earlier in upstream.into_iter().flatten() {
                         f.u128(u128::from(earlier.id));
-                        f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
+                        f.u128(
+                            self.cam_fingerprint_known(setup, sf, machine, earlier, version, known),
+                        );
                     }
                 }
                 Err(e) => {
@@ -4436,7 +4455,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
             if let Stock::Body { body, occurrence } = &setup.stock {
-                f.option(self.body_version(*body), |f, v| {
+                f.option(version(*body), |f, v| {
                     f.u128(v);
                 });
                 let placed = self.cam_body_placed(&CamBody {
@@ -4473,7 +4492,7 @@ impl<K: Kernel> Document<K> {
                     && earlier.sub_spindle == op.sub_spindle
                     && matches!(&earlier.kind, OperationKind::TurnRough { side: s, .. } if s == side)
                 {
-                    f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
+                    f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, version, known));
                 }
             }
         }
@@ -4489,7 +4508,7 @@ impl<K: Kernel> Document<K> {
                     && earlier.sub_spindle == op.sub_spindle
                     && matches!(&earlier.kind, OperationKind::TurnDrill { .. })
                 {
-                    f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, known));
+                    f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, version, known));
                 }
             }
         }
@@ -4512,7 +4531,7 @@ impl<K: Kernel> Document<K> {
                     | OperationKind::ThreadMill { .. }
                     | OperationKind::Deburr { .. }
             );
-        self.cam_deburr_fingerprint(setup, machine, op, &mut f);
+        self.cam_deburr_fingerprint(setup, machine, op, &mut f, version);
         if ((op.kind.machines_surfaces() || op.kind.is_turning() || on_lathe)
             && !op.inputs.iter().any(|i| matches!(i, CamInput::Body { .. })))
             || contour_checked
@@ -4524,7 +4543,7 @@ impl<K: Kernel> Document<K> {
             match bodies {
                 Ok(bodies) => {
                     for (body, placement) in bodies {
-                        f.option(self.body_version(body), |f, v| {
+                        f.option(version(body), |f, v| {
                             f.u128(v);
                         });
                         for c in placement
@@ -4582,7 +4601,7 @@ impl<K: Kernel> Document<K> {
         for input in op.inputs.iter().chain(points) {
             let (body, sketch) = input.source();
             if let Some(body) = body {
-                f.option(self.body_version(body), |f, v| {
+                f.option(version(body), |f, v| {
                     f.u128(v);
                 });
             }
@@ -4636,7 +4655,7 @@ impl<K: Kernel> Document<K> {
                     && matches!(op.kind, OperationKind::Drill { .. })
                     && let GeomRef::Face { body, .. } = at
                 {
-                    f.option(self.body_version(*body), |f, v| {
+                    f.option(version(*body), |f, v| {
                         f.u128(v);
                     });
                 }
@@ -4648,7 +4667,7 @@ impl<K: Kernel> Document<K> {
                 ) {
                     match at {
                         GeomRef::Face { body, .. } | GeomRef::Edge { body, .. } => {
-                            f.option(self.body_version(*body), |f, v| {
+                            f.option(version(*body), |f, v| {
                                 f.u128(v);
                             });
                         }
@@ -4727,7 +4746,14 @@ impl<K: Kernel> Document<K> {
             .filter(|op| only.is_none_or(|ids| ids.contains(&op.id)))
         {
             // (Its fingerprint finds a Hole Selection's holes itself.)
-            let fingerprint = self.cam_fingerprint_known(setup, &frame, machine, op, &mut known);
+            let fingerprint = self.cam_fingerprint_known(
+                setup,
+                &frame,
+                machine,
+                op,
+                &|body| self.body_version(body),
+                &mut known,
+            );
             // A drilling's Hole Selection (H1b): the holes it finds now
             // are its inputs.
             let (op, refused) = match frame
@@ -6408,6 +6434,44 @@ impl<K: Kernel> Document<K> {
         self.commit_cam(cam, "Generate Toolpaths", json!({"setups": setups}))
     }
 
+    /// Whether an operation is up to date that would not be with another
+    /// version of `body`, were its shape the same: one that reads the body,
+    /// and not only its box, as a setup's stock does.
+    pub(super) fn cam_holds_version(&self, body: BodyUid) -> bool {
+        self.state.cam.setups.iter().any(|setup| {
+            let mut computed = setup
+                .operations
+                .iter()
+                .filter(|op| op.generated.is_some() && !op.suppressed)
+                .peekable();
+            if computed.peek().is_none() {
+                return false;
+            }
+            let machine = setup
+                .machine
+                .as_deref()
+                .and_then(|m| self.state.cam.machine(m));
+            let frame = self.cam_setup_frame(setup);
+            let without = |uid| (uid != body).then(|| self.body_version(uid)).flatten();
+            let version = |uid| self.body_version(uid);
+            let (mut known, mut known_without) = (BTreeMap::new(), BTreeMap::new());
+            computed.any(|op| {
+                let now =
+                    self.cam_fingerprint_known(setup, &frame, machine, op, &version, &mut known);
+                state(op, now) == "up_to_date"
+                    && now
+                        != self.cam_fingerprint_known(
+                            setup,
+                            &frame,
+                            machine,
+                            op,
+                            &without,
+                            &mut known_without,
+                        )
+            })
+        })
+    }
+
     // Queries.
 
     /// An operation as JSON with its state: `failed` with its `error` while
@@ -6457,8 +6521,14 @@ impl<K: Kernel> Document<K> {
             .operations
             .iter()
             .map(|op| {
-                let fingerprint =
-                    self.cam_fingerprint_known(setup, &frame, machine, op, &mut known);
+                let fingerprint = self.cam_fingerprint_known(
+                    setup,
+                    &frame,
+                    machine,
+                    op,
+                    &|body| self.body_version(body),
+                    &mut known,
+                );
                 self.cam_operation_json(op, fingerprint)
             })
             .collect();

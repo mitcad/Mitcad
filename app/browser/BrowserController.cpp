@@ -71,6 +71,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "../build/PurchasedItemDialog.hpp"
+#include "../commands/BoardSwitchCommands.hpp"
 #include "../commands/BuildMountCommand.hpp"
 #include "../commands/SurfaceAnalysis.hpp"
 #include "../files/FileDialogs.hpp"
@@ -599,6 +600,7 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   followInOrder(m_browser, &BrowserPanel::eyeSwipePassed, &BrowserController::eyeSwipePassed);
   followInOrder(m_browser, &BrowserPanel::eyeSwipeEnded, &BrowserController::eyeSwipeEnded);
   follow(m_browser, &BrowserPanel::assemblyPoseClicked, &BrowserController::toggleAssemblyPose); // mitcad#3494
+  follow(m_browser, &BrowserPanel::boardShapeClicked, &BrowserController::switchBoardShape);
   follow(m_browser, &BrowserPanel::activateClicked, &BrowserController::activate);
   // The Root row's preset icon (mitcad#3547): Design Policy for the root.
   // Queued as follow()'s, and dropped while the model is busy.
@@ -1281,6 +1283,17 @@ void BrowserController::toggleAssemblyPose(const BrowserNode& node) {
     qDebug().noquote() << QStringLiteral("Assembly Pose %1 %2").arg(on ? QStringLiteral("on") : QStringLiteral("off"),
                                                                     name);
   }
+}
+
+void BrowserController::switchBoardShape(const BrowserNode& node) {
+  // To what the clicked badge promised; nothing when the board has that
+  // shape already, or is no such board any more.
+  const QString to = otherBoardShape(node.boardShape);
+  const QString now = m_snapshot.boardShape(node.uid);
+  if (now.isEmpty() || now == to || !canChange()) {
+    return;
+  }
+  switchBoard(m_host, node.uid, to);
 }
 
 void BrowserController::toggleVisibility(const BrowserNode& node) {
@@ -5235,6 +5248,20 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
           m_host.startCommand(QStringLiteral("solid.convert_mesh"), meshItems, nullptr);
         });
       }
+    }
+    // A bent board's other shape: Flatten Board or Bend Again, for one
+    // board at a time as the commands are.
+    if (const QString shape = m_snapshot.boardShape(node.uid); !shape.isEmpty()) {
+      const QString to = otherBoardShape(shape);
+      const QString blocked = menuBodies(node).size() > 1 ? oneBoardOnlyReason() : QString();
+      menu.add(
+          boardSwitchIcon(to), boardSwitchName(to),
+          [this, node, to] {
+            if (canChange()) {
+              switchBoard(m_host, node.uid, to);
+            }
+          },
+          blocked);
     }
     menu.separator();
     visibility();

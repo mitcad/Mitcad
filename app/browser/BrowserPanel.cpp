@@ -3,6 +3,8 @@
 #include "BrowserRows.hpp"
 // The design policy's badge on component rows (mitcad#4042).
 #include "BrowserPolicy.hpp"
+// The shape badge on a bent board's row.
+#include "BrowserBoard.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <algorithm>
@@ -200,6 +202,13 @@ constexpr int kPolicyTipRole = Qt::UserRole + 30;
 // not for being hidden (a shown sketch's construction curve, mitcad#4126):
 // true, its icon is not faded as a hidden row's is; else none.
 constexpr int kConstructionGrayRole = Qt::UserRole + 31;
+// The row of a board that a Bend Board bent: its shape now ("flat" or
+// "bent", BrowserBoard.hpp), the badge after its name, which a click
+// switches; none on other rows.
+constexpr int kBoardRole = Qt::UserRole + 32;
+// The letters of a board's name (of average width) that its shape badge
+// leaves room for, or it gives way.
+constexpr int kBoardNameRoom = 8;
 // Every item data role of the rows, each a number of its own: two features
 // that once shared one (mitcad#1143) misread each other's values, a
 // transparent row's name painted red. A new role goes in this block and in
@@ -210,7 +219,7 @@ constexpr int kRowRoles[] = {kEyeRole,      kRadioRole, kLinkedRole,         kBi
                              kEditNameRole, kValuesRole, kOptionsRole, kIsolatedTargetRole, kSketchButtonsRole,
                              kUnselectableRole, kGeometryLinksRole, kAssemblyPoseRole, kLinkedControlRole,
                              kLinkedTipRole, kNameFormulaRole, kPolicyRole, kPolicyTipRole,
-                             kConstructionGrayRole};
+                             kConstructionGrayRole, kBoardRole};
 constexpr bool rowRolesDistinct() {
   for (std::size_t i = 0; i < std::size(kRowRoles); ++i) {
     for (std::size_t j = i + 1; j < std::size(kRowRoles); ++j) {
@@ -254,10 +263,13 @@ QString bindingsText(int count) { return QStringLiteral("fx %1").arg(count); }
 int bindingsWidth(const QFont& font, int count) {
   return QFontMetrics(bindingsFont(font)).horizontalAdvance(bindingsText(count)) + 10;
 }
-// The design policy's badge (mitcad#4042): the fx badge's font, its word
-// with the fx badge's padding.
+// A badge with a word, the design policy's (mitcad#4042) and a board's
+// shape's: the fx badge's font, the word with the fx badge's padding.
+int wordBadgeWidth(const QFont& font, const QString& word) {
+  return QFontMetrics(bindingsFont(font)).horizontalAdvance(word) + 10;
+}
 int policyBadgeWidth(const QFont& font, const QString& kind) {
-  return QFontMetrics(bindingsFont(font)).horizontalAdvance(browserPolicyText(kind)) + 10;
+  return wordBadgeWidth(font, browserPolicyText(kind));
 }
 // The Make tab's marker's side (mitcad#1049): half an icon's.
 int makeMarkSide(int iconSide) { return std::max(6, iconSide / 2); }
@@ -449,8 +461,10 @@ void paintIsolatedMarker(QPainter* painter, const QRect& rect, const QColor& ink
 // colour: Component (the part preset) solid, the word in the theme's
 // surface (the rows' palette may make its base transparent, as the Rows
 // background does); Assembly outlined; Hybrid a faint fill; Drawing Only
-// (mitcad#5815) outlined on a faint fill; Custom a dashed outline.
-void paintPolicyBadge(QPainter* painter, const QStyleOptionViewItem& opt, const QRect& rect, const QString& kind) {
+// (mitcad#5815) outlined on a faint fill; Custom a dashed outline. `shown`:
+// the word, another badge's in the same look (paintBoardBadge).
+void paintPolicyBadge(QPainter* painter, const QStyleOptionViewItem& opt, const QRect& rect, const QString& kind,
+                      const QString& shown) {
   const QColor text = opt.palette.color(QPalette::Text);
   const QRectF pill = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5);
   const qreal radius = std::min<qreal>(4.0, pill.height() / 2);
@@ -485,8 +499,16 @@ void paintPolicyBadge(QPainter* painter, const QStyleOptionViewItem& opt, const 
   painter->drawRoundedRect(pill, radius, radius);
   painter->setFont(bindingsFont(opt.font));
   painter->setPen(word);
-  painter->drawText(rect, Qt::AlignCenter, browserPolicyText(kind));
+  painter->drawText(rect, Qt::AlignCenter, shown);
   painter->restore();
+}
+
+// A bent board's badge in `rect`, drawn as the design policy's: Flat
+// outlined, Bent on a faint fill.
+void paintBoardBadge(QPainter* painter, const QStyleOptionViewItem& opt, const QRect& rect, const QString& shape) {
+  paintPolicyBadge(painter, opt, rect,
+                   shape == QLatin1String("flat") ? QStringLiteral("assembly") : QStringLiteral("hybrid"),
+                   browserBoardText(shape));
 }
 
 // A component's row (an occurrence's, the Root's) given its design
@@ -805,6 +827,7 @@ public:
     // The design policy's badge (mitcad#4042; empty without one or while it
     // is not shown).
     QRect policy;
+    QRect board; // a bent board's Flat or Bent (empty without one)
     QRect make;  // the Make tab's marker (mitcad#1049; empty without one)
     // The geometry link marker (mitcad#3288; empty without one).
     QRect links;
@@ -1096,7 +1119,12 @@ public:
     // solid dark pill, Assembly an outlined one, Hybrid a faint fill,
     // Custom a dashed outline.
     if (!editing(index) && !at.policy.isEmpty()) {
-      paintPolicyBadge(painter, opt, at.policy, index.data(kPolicyRole).toString());
+      const QString kind = index.data(kPolicyRole).toString();
+      paintPolicyBadge(painter, opt, at.policy, kind, browserPolicyText(kind));
+    }
+    // A bent board's shape in the same place, on a body's row.
+    if (!editing(index) && !at.board.isEmpty()) {
+      paintBoardBadge(painter, opt, at.board, index.data(kBoardRole).toString());
     }
     // The eye in the right column (mitcad#2223): the same bulb as in the
     // decoration, alone; under a rename editor it waits, as the radio does.
@@ -1209,6 +1237,9 @@ public:
     if (const QString kind = m_showPolicy ? index.data(kPolicyRole).toString() : QString(); !kind.isEmpty()) {
       size.rwidth() += kGap + policyBadgeWidth(option.font, kind); // mitcad#4042
     }
+    if (const QString shape = index.data(kBoardRole).toString(); !shape.isEmpty()) {
+      size.rwidth() += kGap + wordBadgeWidth(option.font, browserBoardText(shape));
+    }
     if (!index.data(kMakeRole).toString().isEmpty()) {
       size.rwidth() += kGap + makeMarkSide(option.decorationSize.height());
     }
@@ -1260,6 +1291,8 @@ public:
         }
       } else if (at.policy.contains(event->pos())) {
         tip = index.data(kPolicyTipRole).toString(); // mitcad#4042
+      } else if (at.board.contains(event->pos())) {
+        tip = browserBoardTip(index.data(kBoardRole).toString());
       } else if (at.make.contains(event->pos())) {
         tip = index.data(kMakeRole).toString(); // mitcad#1049
       } else if (at.links.contains(event->pos())) {
@@ -1497,14 +1530,32 @@ private:
     // Classic radio button.
     const QString policyKind = m_showPolicy ? index.data(kPolicyRole).toString() : QString();
     const int policy = policyKind.isEmpty() ? 0 : policyBadgeWidth(opt.font, policyKind);
+    // A bent board's shape, in the same place on a body's row.
+    const QString boardShape = index.data(kBoardRole).toString();
+    int board = boardShape.isEmpty() ? 0 : wordBadgeWidth(opt.font, browserBoardText(boardShape));
     const int mark = index.data(kMakeRole).toString().isEmpty() ? 0 : makeMarkSide(side);
     const int gear = index.data(kOptionsRole).toBool() ? side : 0; // mitcad#2778
     // mitcad#3288
     const int chain = index.data(kGeometryLinksRole).toString().isEmpty() ? 0 : linkMarkSide(side);
-    int room = qMax(0, textWidth - 2 * margin - (radioAfterName ? kGap + side : 0) - (badge > 0 ? kGap + badge : 0) -
-                           (policy > 0 ? kGap + policy : 0) -
-                           (mark > 0 ? kGap + mark : 0) - (chain > 0 ? kGap + chain : 0) -
-                           (gear > 0 ? kGap + gear : 0));
+    int room = textWidth - 2 * margin - (radioAfterName ? kGap + side : 0) - (badge > 0 ? kGap + badge : 0) -
+               (policy > 0 ? kGap + policy : 0) - (board > 0 ? kGap + board : 0) - (mark > 0 ? kGap + mark : 0) -
+               (chain > 0 ? kGap + chain : 0) - (gear > 0 ? kGap + gear : 0);
+    // The name comes first: where it would keep neither all its letters nor
+    // kBoardNameRoom of them, the board's badge gives its room back. The
+    // row's menu still switches the board, its tooltip and accessible
+    // description still say the shape. The wider of the two words decides
+    // for both: a click on the badge does not take it away.
+    const int widerBoard =
+        board == 0 ? 0
+                   : std::max(wordBadgeWidth(opt.font, browserBoardText(QStringLiteral("flat"))),
+                              wordBadgeWidth(opt.font, browserBoardText(QStringLiteral("bent"))));
+    if (board > 0 && !natural &&
+        room + board - widerBoard < std::min(opt.fontMetrics.horizontalAdvance(opt.text),
+                                             kBoardNameRoom * opt.fontMetrics.averageCharWidth())) {
+      room += kGap + board;
+      board = 0;
+    }
+    room = qMax(0, room);
     // A feature row's sketch buttons (mitcad#3199), after its other parts:
     // a button each where they fit beside the whole name, else the one
     // button with their list (the name elided before it where even that
@@ -1538,6 +1589,11 @@ private:
       const int height = std::min(opt.rect.height() - 4, QFontMetrics(bindingsFont(opt.font)).height() + 3);
       parts.policy = QRect(right + 1 + kGap, opt.rect.top() + (opt.rect.height() - height) / 2, policy, height);
       right = parts.policy.right();
+    }
+    if (board > 0) {
+      const int height = std::min(opt.rect.height() - 4, QFontMetrics(bindingsFont(opt.font)).height() + 3);
+      parts.board = QRect(right + 1 + kGap, opt.rect.top() + (opt.rect.height() - height) / 2, board, height);
+      right = parts.board.right();
     }
     if (mark > 0) {
       parts.make = QRect(right + 1 + kGap, opt.rect.top() + (opt.rect.height() - mark) / 2, mark, mark);
@@ -3111,6 +3167,15 @@ private:
       }
       return true;
     }
+    // A bent board's Flat or Bent switches it to the other shape; a double
+    // click's second press does nothing more.
+    if (!parts.board.isEmpty() && parts.board.contains(at)) {
+      if (!doubleClick) {
+        qDebug().noquote() << QStringLiteral("Browser board click %1").arg(node.path);
+        emit m_panel.boardShapeClicked(node);
+      }
+      return true;
+    }
     // Pin on release so the new popup does not receive the tail of the
     // badge click, which is outside the popup.
     if (!parts.fx.isEmpty() && parts.fx.contains(at)) {
@@ -3815,6 +3880,7 @@ BrowserPanel::RowPlaces BrowserPanel::rowPlaces(const QString& path) const {
     found.sketches = parts.sketches; // mitcad#3199
     found.sketchList = parts.sketchList;
     found.policy = parts.policy; // mitcad#4042
+    found.board = parts.board;
     break;
   }
   return found;
@@ -4637,6 +4703,27 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                                                                               : node.assemblyPose);
     }
   }
+  // A bent board's shape: its badge, and the row's description for a screen
+  // reader; logged when it changes ("Browser board Root/Bodies/Body1:
+  // Bent", "...: Flat", "...: none").
+  if (node.type == BrowserNode::Type::Body) {
+    if (!node.boardShape.isEmpty()) {
+      item->setData(kName, kBoardRole, node.boardShape);
+      item->setData(kName, Qt::AccessibleDescriptionRole, browserBoardText(node.boardShape));
+    }
+    if (node.boardShape != m_loggedBoards.value(stored.path)) {
+      if (node.boardShape.isEmpty()) {
+        m_loggedBoards.remove(stored.path);
+      } else {
+        m_loggedBoards.insert(stored.path, node.boardShape);
+      }
+      qDebug().noquote() << QStringLiteral("Browser board %1: %2")
+                                .arg(stored.path, node.boardShape.isEmpty() ? QStringLiteral("none")
+                                                  : node.boardShape == QLatin1String("flat")
+                                                      ? QStringLiteral("Flat")
+                                                      : QStringLiteral("Bent"));
+    }
+  }
   // A body or a sketch the view does not pick in this occurrence
   // (mitcad#3244): the unselectable marker in the same place; logged when
   // it comes and goes ("Browser unselectable marker Root/Bodies/Body1:
@@ -4833,6 +4920,7 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     node.folder = body.folder; // mitcad#2103: dragged out of it
     node.constructionSet = setOf.value(uid); // mitcad#2514
     node.mesh = body.mesh;
+    node.boardShape = snapshot.boardShape(uid);
     // Left out by Isolate (mitcad#1700): its eye off, its name greyed.
     node.isolatedOut = !DocumentSnapshot::isolationShows(snapshot.isolation, uid, occurrence);
     // Isolated itself, by its uid in this occurrence (mitcad#3604): the
@@ -4866,6 +4954,11 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     // Its wood grain along a direction of its own (mitcad#4366).
     if (body.ownGrain) {
       tip += QLatin1Char('\n') + tr("Grain along a chosen direction");
+    }
+    // The shape of a board that Bend Board bent, also where its badge has
+    // no room.
+    if (!node.boardShape.isEmpty()) {
+      tip += QLatin1Char('\n') + tr("Board: %1").arg(browserBoardText(node.boardShape));
     }
     // A solid's cube, a surface body's sheet or a mesh body's triangles
     // (mitcad#4534).
@@ -9551,6 +9644,9 @@ void BrowserPanel::logLayout() {
     }
     if (!parts.radio.isEmpty()) {
       place(QStringLiteral("Browser radio %1").arg(node.path), parts.radio);
+    }
+    if (!parts.board.isEmpty()) {
+      place(QStringLiteral("Browser board badge %1").arg(node.path), parts.board);
     }
     if (!parts.fx.isEmpty()) {
       place(QStringLiteral("Browser fx badge %1").arg(node.path), parts.fx); // mitcad#862

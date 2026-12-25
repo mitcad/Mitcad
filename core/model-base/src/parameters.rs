@@ -539,6 +539,10 @@ pub fn slot_unit(slot: &str) -> Unit {
         || slot == "set_screws.count"
         // A printable bearing's elements (mitcad#577).
         || slot == "element_count"
+        // A Kerf Cuts helix's turns.
+        || slot == "turns"
+        // A Bend Board's Amounts, per cent.
+        || (slot.starts_with("bends.") && field == "amount")
         // A thread's or a tapped hole's starts (mitcad#893).
         || matches!(slot, "starts" | "thread.starts")
         // A press-fit hole's crush ribs (mitcad#1517).

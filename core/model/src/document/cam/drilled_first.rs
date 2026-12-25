@@ -166,6 +166,7 @@ impl<K: Kernel> Document<K> {
                         &frame,
                         Some(machine),
                         earlier,
+                        &|body| self.body_version(body),
                         &mut known,
                     );
                     let key = (setup.id, earlier.id, fingerprint);

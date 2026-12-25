@@ -43,8 +43,10 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
 // Delete Face; Combine, Split Body, Scale, Convert Mesh; Move/Copy, Align;
 // Dogbone, Mortise and Tenon; Material, Appearance. The main window adds
 // Edit Appearances to the last and Edit Parameters and Configurations as
-// the "parameters" section.
-void registerModifyCommands(CommandRegistry& registry, const CommandContext& context);
+// the "parameters" section. Flatten Board and Bend Again, which have no
+// panel, run through `host` on the board `selection` gives.
+void registerModifyCommands(CommandRegistry& registry, const CommandContext& context, DocumentHost& host,
+                            std::function<Selection()> selection);
 // CONSTRUCT: every construction plane, axis and point, in the sections
 // "planes", "axes" and "points" (mitcad#1778).
 void registerConstructCommands(CommandRegistry& registry, const CommandContext& context);

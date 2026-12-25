@@ -555,6 +555,17 @@ pub use sheet_bump::SheetBumpBendDef;
 // densities (mitcad#6068).
 pub mod infill_zones;
 pub use infill_zones::{InfillZone, InfillZonesDef};
+// Bend Board: bends a board cut by Kerf Cuts around its kerfs.
+pub mod bend_board;
+pub use bend_board::{BendBoardDef, BendBoardOutput};
+// Flatten Board: lays a board that Bend Boards bent flat again.
+pub mod flatten_board;
+pub use flatten_board::FlattenBoardDef;
+// Whether a board is bent or flat, and its frames, through the timeline.
+pub mod board_state;
+// Bend Again: bends a board that a Flatten Board laid flat back.
+pub mod bend_again;
+pub use bend_again::BendAgainDef;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -828,6 +839,12 @@ feature_types! {
     Flatten(FlattenDef),
     // Infill Zones (mitcad#6068).
     InfillZones(InfillZonesDef),
+    // Bend Board: a board cut by Kerf Cuts bent around its kerfs.
+    BendBoard(BendBoardDef),
+    // Flatten Board: a bent board laid flat with the changes made to it since.
+    FlattenBoard(FlattenBoardDef),
+    // Bend Again: a flattened board bent back with the changes made to it since.
+    BendAgain(BendAgainDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -1251,6 +1268,10 @@ pub struct FeatureOutput<S> {
     /// material or appearance of its own shows and weighs as that body
     /// does (`Document::made_from`).
     pub made_from: BTreeMap<BodyUid, BodyUid>,
+    /// The rigid motion the feature moved its bodies by, or placed their
+    /// copies with (Move/Copy, Align): a later feature can follow it back.
+    /// None when it moved nothing rigidly (a scale).
+    pub moved: Option<Transform>,
     /// What the Router Edge milling operation runs of a Router Edge
     /// (mitcad#2604, step 7): its bit and centre lines.
     pub router: Option<router_edge::RouterRun>,
@@ -1302,6 +1323,7 @@ impl<S> Default for FeatureOutput<S> {
             drawn: None,
             machined: Vec::new(),
             made_from: BTreeMap::new(),
+            moved: None,
             router: None,
             path_limits: None,
             curve_equations: None,
@@ -1704,6 +1726,12 @@ pub struct EvalContext<'a, K: Kernel> {
     /// (mitcad#5454): kept with its result, for the patterns and mirrors
     /// of it and its panel's dots.
     pub(crate) copy_steps: Option<pattern_steps::CopySteps>,
+    /// What a Bend Board's evaluation found: its hinges, segment
+    /// transforms and reports.
+    pub(crate) bend_board: Option<bend_board::BendBoardOutput>,
+    /// The board on both sides of each bend in effect after a Bend Board, a
+    /// Flatten Board or a Bend Again.
+    pub(crate) board_pairs: Option<bend_board::pairs::BoardPairs<K::Shape>>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1760,6 +1788,8 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             setback_corners: None,
             edge_places: Vec::new(),
             copy_steps: None,
+            bend_board: None,
+            board_pairs: None,
         }
     }
 

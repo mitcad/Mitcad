@@ -246,6 +246,8 @@ pub(crate) const COMMANDS: &[&str] = &[
     "delete_print_plate",
     "place_on_plate",
     "remove_from_plates",
+    // A bent board switched between flat and bent.
+    "switch_board",
 ];
 
 /// What every command of a `model_command` array may carry besides its own
@@ -631,6 +633,15 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["items"],
             "examples": [{"cmd": "remove_from_plates", "items": [{"occurrence": "O1"}]}]
+        }),
+        "switch_board" => json!({
+            "description": "Switches a board that a Bend Board bent to flat or bent at the timeline marker, in one undo step: it adds a Flatten Board or a Bend Again, or takes the last one back when nothing has used the board since. Result: added (the feature's uid), status and its warnings, or removed (the uid of the switch taken back). A switch that would fail is refused and changes nothing.",
+            "properties": {
+                "body": {"type": "string", "minLength": 1, "description": "The board's body uid (F1.b0; a name is refused), as board_states lists it"},
+                "to": {"type": "string", "enum": ["flat", "bent"], "description": "The shape to give it"}
+            },
+            "required": ["body", "to"],
+            "examples": [{"cmd": "switch_board", "body": "F1.b0", "to": "flat"}, {"cmd": "switch_board", "body": "F1.b0", "to": "bent"}]
         }),
         _ => return FAMILIES.iter().find_map(|(_, spec)| spec(name)),
     };

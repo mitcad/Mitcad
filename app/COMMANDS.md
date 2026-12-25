@@ -35858,3 +35858,125 @@ and in Hem, and Position At Edge).
   with the Solve button on every tab) and ui-simulate-print-strength;
   `app.ui-windows-simulate-bar` and `app.ui-macos-simulate-bar` read that
   Solve never collapses.
+
+## Bend Board
+
+**Bend Board** (`solid.bend_board`, `commands/BendBoardCommands.cpp`; the
+model's `bend_board`, `core/model-api/src/reference/manufacturing.md` "Bend Board") is in
+the Solid tab's Modify group, its own button directly after Kerf Cuts, not
+pinned, found by the search also as `kerf`, `bend`, `wood`, `fold`, `curve`
+and `hinge`. It bends a board that Kerf Cuts cut around each kerf. Its icon
+`bend_board` is the timeline's too (`featureIcon`).
+
+- Inputs: *Board* (`board`: one body, no mesh bodies; activates on a body
+  pick, `ActivateOnPick`), *Bends* (`bends`: a list with a row per Kerf
+  Cuts of the board that no other Bend Board bends yet, in timeline order,
+  suppressed ones and those after the timeline marker left out; the rows follow the board, so the list has no
+  Add button), each row a check named by its Kerf Cuts (`use`, on, the
+  check's label is the feature's name) and its *Amount* (`amount`, a number
+  from 0 to 100 with a slider beside it, `100`), and *Fixed* (`fixed`:
+  From End, Other End).
+- Choosing the board lists its rows, all checked, at 100; a Kerf Cuts left
+  for a later Bend Board is unchecked. The definition has one bend per
+  checked row (`bends: [{kerf_cuts, amount}]`), `fixed` only for Other End.
+  Nothing checked is refused (`Check at least one Kerf Cuts to bend.`), a
+  board without a Kerf Cuts left too.
+- The result note, one line per bend from the preview report's `bend_board`
+  (as the `bend_board` query gives it): `KerfCuts1: bent 45° of 90° · 1
+  hinge at 45° · kerfs 0.738 in open` (the hinge count is a `%n` text, the
+  line has it only while the bend is partial), at 100: `KerfCuts1: bent 90°
+  · kerfs 0.09 mm open · radius 280 mm` (the radius only at 100 and with
+  two kerfs or more; a kerf with no opening left says `kerfs closed`). A
+  Kerf Cuts on the face opposite to the first bend's (the report's
+  `other_way`) ends its degrees with `the other way`: `KerfCuts2: bent 90°
+  the other way · kerfs 0.09 mm open`, and on a partial line `bent 45° of 90°
+  the other way · 1 hinge at 45° · …`. A target past 360° (a helix) says the
+  turns in place of the degrees, `bent 1.5 turns` (partial: `bent 0.9 of 1.5
+  turns`), and carries no `the other way`. Lengths in the document's unit,
+  three significant digits.
+- Live preview of the bent board; OK adds `BendBoard1` (`Added bend board,
+  2 bend(s)` in the log, the count of checked rows). Editing it loads the board (where its first Kerf
+  Cuts cuts), the bends at their Amounts (checked) and the board's other
+  Kerf Cuts that no other Bend Board bends, unchecked, then previews it.
+  Picking the board again while editing (its click takes it off, the next
+  puts it back) lists the edited Bend Board's own Kerf Cuts again with the
+  rest (only those of other Bend Boards are left out); a Kerf Cuts already
+  listed keeps its check and Amount.
+- Logged: `Panel Bend Board label bends.0.use: KerfCuts1`, `Preview Bend
+  Board: ok`, `Panel Bend Board note result: …`.
+- **Tests**: `tools/ui-bend-board-test.sh` (the V-fold board in an inch
+  design, a top and a bottom Kerf Cuts: the rows, the other way line, Amount
+  50, the result line in inches, OK, the saved bend `turned_deg` 45 and
+  `other_way`, editing loads it, the board picked again keeps the rows, a
+  second Bend Board lists nothing, and with the marker rolled back the Kerf
+  Cuts after it is not listed) and the Solid tab's `tools/ui-solid-menus-test.sh`
+  (`tools/ui-windows-solid-menus-test.ps1`). No Windows or macOS UI test
+  of its own.
+
+## Flatten Board and Bend Again
+
+**Flatten Board** (`solid.flatten_board`) and **Bend Again**
+(`solid.bend_again`, both `commands/BoardSwitchCommands.cpp`; the model's
+`switch_board` and `board_states`,
+`core/model-api/src/reference/manufacturing.md` "Flatten Board and Bend
+Again") switch one board that a Bend Board bent between its two shapes. They
+are actions (`Kind::Action`, no panel, no preview) in the Solid tab's Modify
+group, directly after Bend Board, not pinned; the search also finds them as
+`unbend`, `unfold`, `flat`, `refold`, `bent`, `kerf` and `wood`. Their icons
+`flatten_board` and `bend_again` are the timeline's too (`featureIcon`).
+
+- **Which board**: the one body everything selected is on (the body, or its
+  faces, edges and vertices, in any occurrence); with nothing selected the
+  design's only board that has the other shape. Disabled otherwise, with the
+  reason in the tooltip: `Select a board that Bend Board bent`, `Select only
+  one board`, `The board is already flat`, `The board is already bent`. The
+  shapes come from `board_states` alone, so a body it does not list has no
+  switch, and a copy has its own.
+- **The switch** (`switchBoard`): `switch_board` with the shape wanted, one
+  undo step. Whether a Flatten Board or a Bend Again is added or the board's
+  last switch taken away is the model's to decide; the log line comes from
+  its answer. A refused switch shows the model's message as any refused
+  command and changes nothing. The warnings of a switch that is made are said
+  as a warning message, as Project Again's are, whichever way it was chosen:
+  `Flatten Board on Body2: Box5 cuts only the wood stretched by the bend of
+  KerfCuts2: there is nothing of it on the flat board` (several joined with
+  `; `). They are its feature's too: the yellow timeline cell and the warnings
+  badge.
+- **The Browser's row**: **Flat** or **Bent** (`BrowserBoard.hpp`,
+  `BrowserNode::boardShape`) after the name of a board, in the place, font
+  and pill of the design policy's badge, which a body's row never has: Flat
+  outlined, Bent on a faint fill. It gives way to the name: where the row
+  would leave the name neither all its letters nor eight of average width
+  (`kBoardNameRoom`; a narrow Browser, larger text), there is no badge and
+  nothing to click. The wider of the two words decides for both, so that a
+  click never takes the badge away. The row's tooltip always says the shape (`Board: Bent`),
+  and the word is its accessible description. A click on the badge switches
+  the board to the shape its tooltip promised, as a click on the Assembly Pose
+  marker switches that, and selects nothing; a double-click's second press
+  does nothing more. Tooltips: `Bent. Click to flatten the board`, `Flat.
+  Click to bend the board again`.
+- **Menus**: a board's row has the one command that applies, after Move/Copy
+  (disabled with `Select only one board` while several bodies are selected
+  with it); the view's context menu has it in its Solid submenu for a body, a
+  face, an edge or a vertex of the board. The view's menu offers any action
+  whose definition has `offeredFor`, where that holds.
+- **The timeline's steps** (`FlattenBoard1`, `BendAgain1`) have no panel: a
+  double-click gives the "no edit panel" notice, without Edit Parameters, as
+  they have no values (*A feature without a panel*).
+- Logged: `Board Body1: flat (added FlattenBoard1)`, `Board Body1: bent
+  (removed FlattenBoard1)`, `Browser board Root/Bodies/Body1: Bent` when a
+  row's shape changes (`none` when it is no such board any more), `Browser
+  board badge Root/Bodies/Body1 at x,y`, `Browser board click
+  Root/Bodies/Body1`.
+- **Tests**: `tools/ui-flatten-board-test.sh` (Floating: the badge, the row's
+  menu both ways, the view's menu, the Modify group with nothing selected, a
+  step's double-click, a hole and a click on Flat, one Undo; Docked: disabled
+  with three boards and none selected, a refused switch, a warning, two boards
+  selected, a row of saw kerfs switched by its badge both ways), `app/tests/browser_board_badge.cpp` (the snapshot's reading, the
+  words, the badge on the panel's rows in each layout, its click, how it
+  gives way in a narrow Browser at 200 %, and at the same width for both
+  words), `app/tests/parameter_locations.cpp`
+  (which features have a value) and
+  `tools/ui-solid-menus-test.sh` (`tools/ui-windows-solid-menus-test.ps1`). No
+  Windows or macOS UI test of its own; the AppKit Browser does not draw the
+  badge.

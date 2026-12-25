@@ -422,6 +422,9 @@ pub struct Output<S> {
     /// The body each new body was made from (mitcad#3103,
     /// [`crate::features::FeatureOutput::made_from`]).
     pub made_from: BTreeMap<BodyUid, BodyUid>,
+    /// The rigid motion a Move/Copy or an Align made
+    /// ([`crate::features::FeatureOutput::moved`]).
+    pub moved: Option<Transform>,
     /// What a Kerf Cuts feature's evaluation found (mitcad/Mitcad#964): its layout
     /// and the board, also when its cut failed. Not kept in the result
     /// store.
@@ -461,6 +464,13 @@ pub struct Output<S> {
     /// [`crate::features::FeatureOutput::folds`]). Not kept in the result
     /// store (Flatten is not storable).
     pub folds: Vec<crate::kernel::FlattenFold>,
+    /// What a Bend Board's evaluation found: its hinges, segment transforms
+    /// and reports. Not kept in the result store.
+    pub bend_board: Option<Arc<crate::features::BendBoardOutput>>,
+    /// The board on both sides of each bend in effect after a Bend Board, a
+    /// Flatten Board or a Bend Again, flat and bent. Not kept in the result
+    /// store.
+    pub(crate) board_pairs: Option<Arc<crate::features::bend_board::pairs::BoardPairs<S>>>,
 }
 
 /// The edges each feature has found by their names ([`Cache::found_edges`],
@@ -1195,6 +1205,11 @@ fn output_bytes<K: Kernel>(kernel: &K, output: &Output<K::Shape>) -> u64 {
     if let Some(tool) = &output.tool {
         bytes += kernel.shape_memory(tool);
     }
+    if let Some(pairs) = &output.board_pairs {
+        for shape in pairs.shapes() {
+            bytes += kernel.shape_memory(shape);
+        }
+    }
     if let Some(sketch) = &output.sketch {
         let segments: usize = sketch
             .value
@@ -1713,6 +1728,12 @@ impl<S> Cache<S> {
             .collect();
         usage.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.uid.cmp(&b.uid)));
         usage
+    }
+
+    /// What the feature `uid` gave when it was last evaluated or found
+    /// here, while the cache keeps it (a failure is not kept).
+    pub(crate) fn last_output(&self, uid: FeatureUid) -> Option<&Output<S>> {
+        self.entries.get(&uid)?.front().map(|entry| &*entry.output)
     }
 
     /// The definition a feature's result was evaluated from, while the
@@ -3346,6 +3367,9 @@ fn evaluate<K: Kernel>(
     let found_edges = std::mem::take(&mut ctx.found_edges);
     // Where they were (mitcad#4547).
     let edge_places = std::mem::take(&mut ctx.edge_places);
+    // A Bend Board's hinges and transforms.
+    let bend_board = ctx.bend_board.take().map(Arc::new);
+    let board_pairs = ctx.board_pairs.take().map(Arc::new);
     let version = output_version(entry.uid, def_fp, &reads, params);
     let output = match result {
         Ok(produced) => Output {
@@ -3423,6 +3447,7 @@ fn evaluate<K: Kernel>(
                 made_from.extend(produced.made_from);
                 made_from
             },
+            moved: produced.moved,
             kerf_cuts,
             router: produced.router.map(Arc::new),
             found_edges,
@@ -3434,6 +3459,8 @@ fn evaluate<K: Kernel>(
             kept_faces: produced.kept_faces,
             source_names: produced.source_names,
             folds: produced.folds,
+            bend_board,
+            board_pairs,
         },
         Err(message) => Output {
             sheet_rules: None,
@@ -3493,6 +3520,7 @@ fn evaluate<K: Kernel>(
             // The corners it sets back (mitcad#3952).
             setback_corners,
             made_from: BTreeMap::new(),
+            moved: None,
             kerf_cuts,
             router: None,
             // Those before the edge or the step that failed (mitcad#3673).
@@ -3505,6 +3533,8 @@ fn evaluate<K: Kernel>(
             kept_faces: BTreeMap::new(),
             source_names: Vec::new(),
             folds: Vec::new(),
+            bend_board,
+            board_pairs,
         },
     };
     Arc::new(output)

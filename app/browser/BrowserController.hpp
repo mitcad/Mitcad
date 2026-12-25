@@ -758,6 +758,9 @@ private:
   // the session (`set_assembly_pose`), from its row's marker or its menu;
   // logged "Assembly Pose on Arm:1" ("off"). No undo step.
   void toggleAssemblyPose(const BrowserNode& node);
+  // A click on the Flat or Bent of a bent board's row: the board switched
+  // to its other shape (commands/BoardSwitchCommands.hpp).
+  void switchBoardShape(const BrowserNode& node);
   // Hide/Show (mitcad#2356): what a light bulb shows or hides, the body
   // (uid), the occurrence (path) or the sketch or construction feature
   // (uid), with its name, its light bulb and its Show When condition.

@@ -3105,7 +3105,8 @@ struct CommandDef {
   // only is offered for their items only; `offeredFor`, when set, must also
   // hold for the command to be offered; `completes`, when set, says whether
   // a selection its inputs would complete does, in place of the rule for
-  // creation commands.
+  // creation commands. An action (no inputs) with `offeredFor` is offered
+  // where that holds, first in the submenu of its kind.
   bool surfaceBodiesOnly = false;
   std::function<bool(const Selection&)> offeredFor;
   std::function<bool(const Selection&)> completes;

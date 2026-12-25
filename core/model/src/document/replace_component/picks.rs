@@ -391,6 +391,12 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         D::Flatten(_) => Links::None,
         // Infill Zones' body is its component's (mitcad#6068).
         D::InfillZones(_) => Links::None,
+        // A Bend Board's Kerf Cuts are its component's.
+        D::BendBoard(_) => Links::None,
+        // A Flatten Board's body is its component's.
+        D::FlattenBoard(_) => Links::None,
+        // A Bend Again's body and Flatten Board are its component's.
+        D::BendAgain(_) => Links::None,
     }
 }
 

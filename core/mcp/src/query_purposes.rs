@@ -965,7 +965,15 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "kerf_cuts",
-        "Gives a Kerf Cuts feature's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centers along the board, the wood between them, how open they stay at the target bend, the bend's radii, angle and arc, and the board's thickness, cut depth and length.",
+        "Gives a Kerf Cuts feature's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centers along the board, the wood between them, how open they stay at the target, the bend's radii, angle and arc, the board's thickness, length and cut depth, and a slanted kerf's helix.",
+    ),
+    (
+        "bend_board",
+        "Gives a Bend Board feature's bend, or the previewed one's: for each Kerf Cuts it bends the Amount, the angle turned of its target, its hinges and their angle, how open its kerfs are at the face and the radius reached, the hinges along the board and the axis they turn about.",
+    ),
+    (
+        "board_states",
+        "Lists the boards a Bend Board bent: each one's body, whether it is flat or bent at the timeline marker, and its last switch between the two.",
     ),
     // Blend Curve's picks (mitcad#3116).
     (

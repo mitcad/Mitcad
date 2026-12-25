@@ -3176,3 +3176,5 @@ commands.md	1	3	drafting	hand	`drafting_extents` query
 -	1	3	manufacturing	hand	A Thread Milling's worked out values
 -	1	3	manufacturing	hand	What a Thread Milling refuses
 -	1	2	manufacturing	hand	CAM: Deburr
+-	1	2	manufacturing	hand	Bend Board: `bend_board`
+-	1	2	manufacturing	hand	Flatten Board and Bend Again: `flatten_board`, `bend_again`, `switch_board`

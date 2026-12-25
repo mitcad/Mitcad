@@ -20,7 +20,8 @@
 //!   `"has_face"`, `"no_face"` (mitcad#1588), `"has_edge"` and `"no_edge"`
 //!   (topological names),
 //!   `"min"`, `"max"` (bounding box corners, the same tolerance; a
-//!   coordinate given as null is not checked, mitcad#5260) and
+//!   coordinate given as null is not checked, mitcad#5260),
+//!   `"unique_faces": true` (no two of its faces have one name) and
 //!   `"max_triangles"` (the most triangles its mesh at 0.1 mm may have);
 //! - `"feature": "Fillet1"` (a name or uid) with `"status"` (`ok`,
 //!   `warning`, `error`, `suppressed`, `rolled_back`) and `"error_contains"`
@@ -131,6 +132,9 @@ struct Expectation {
     world_volume: Option<f64>,
     // Thread end chamfers (mitcad#304): no sliver faces.
     min_face_area: Option<f64>,
+    // No two faces under one name.
+    #[serde(default)]
+    unique_faces: bool,
     // Envelopes (mitcad#1271): light bodies.
     max_triangles: Option<usize>,
     // A query's answer, an array (mitcad#1702), or the array at `at`
@@ -656,6 +660,17 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
                     return fail(format!(
                         "every face of {wanted} to have an area of {least} or more, got {} for {:?}",
                         small.area, small.names
+                    ));
+                }
+            }
+            if expect.unique_faces {
+                let faces = kernel.faces(body.shape).map_err(error)?;
+                let mut names: Vec<&String> = faces.iter().flat_map(|f| &f.names).collect();
+                names.sort_unstable();
+                if let Some(double) = names.windows(2).find(|two| two[0] == two[1]) {
+                    return fail(format!(
+                        "every face of {wanted} to have names of its own, got two faces {}",
+                        double[0]
                     ));
                 }
             }

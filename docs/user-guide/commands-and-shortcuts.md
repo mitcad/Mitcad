@@ -452,6 +452,9 @@ The other long menus have sections with lines between them too.
     engineering](more-features.md#mesh-tools-for-reverse-engineering))
 - Moving: Move/Copy, Clone Body ([Clone Body](modify-features.md#clone-body)), Align
 - Kerf Cuts ([Kerf Cuts](modify-features.md#kerf-cuts))
+- Bend Board ([Bend Board](modify-features.md#bend-board))
+- Flatten Board, Bend Again ([Flatten Board and Bend
+  Again](modify-features.md#flatten-board-and-bend-again))
 - Joinery ›
   - Dogbone ([Dogbone](modify-features.md#dogbone))
   - Mortise and Tenon ([Mortise and Tenon](more-features.md#mortise-and-tenon))

@@ -825,3 +825,6 @@ pub use document::{
 // The bundled materials' values against published ones.
 #[cfg(test)]
 mod material_values_tests;
+
+// A bent board's two shapes: its state and `switch_board`.
+pub use document::{BoardState, Switched};

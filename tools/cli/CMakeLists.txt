@@ -4966,6 +4966,51 @@ if(BUILD_TESTING)
   add_test(NAME cli.kerf_cuts COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/kerf_cuts.json")
 endif()
 
+# Bend Board: boards cut by Kerf Cuts bent around their kerfs, with analytic
+# volumes and boxes (a V-fold at 100, 50 and 0 %, blocklayer's pivot on the
+# outside face, a U in one and in two Bend Boards, a Z, a bounded split of a
+# bent board, a hole made flat, a helix, a curled board's lip); a board cut
+# apart under the kerfs and a Kerf Cuts bent twice refused; the design saved
+# and opened again.
+if(BUILD_TESTING)
+  set(bend_board "${CMAKE_CURRENT_BINARY_DIR}/bend-board.mitcad")
+  add_test(NAME cli.bend_board COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/bend_board.json"
+           --save "${bend_board}")
+  set_tests_properties(cli.bend_board PROPERTIES FIXTURES_SETUP cli_bend_board)
+  add_test(NAME cli.bend_board_reopened
+           COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/bend_board_reopened.json" --open "${bend_board}")
+  set_tests_properties(cli.bend_board_reopened PROPERTIES FIXTURES_REQUIRED cli_bend_board)
+endif()
+
+# Flatten Board: bent boards laid flat with what changed while they were
+# bent, with volumes and boxes derived by hand (a V-fold, holes through a leg
+# and along the bend's bisector, two chained Bend Boards, a turned copy of a
+# curled board, blocks joined to one leg, islands that only a plate holds, a
+# block flush with the board's side: no name on two faces); a board cut
+# through under its kerf, also with wood joined to it, a block across the
+# bend and one cut off the board refused, a cut in the stretched wood and
+# wood that overlaps once flat told. Bend Again: boards bent back with what
+# changed while they were flat (nothing, holes and grooves through one and two
+# hinges, a cleat over the fold, new kerfs, changes on both sides, a board
+# moved between, blocklayer's pivot, wood that overlaps once bent), a bridge
+# over two bends refused. Then whole boards there and back: a Z, half a
+# fold, a helix of 54 kerfs with its end cut off, trimmed legs, notches and
+# holes made behind the timeline marker, moved boards, copies of copies, a
+# mirrored board, a batten over several kerfs, the switch command, and a
+# toolpath that is up to date again on the flat board; folds of 45°, 60°,
+# 120° in two kerfs, 30° up and 60° down, and a slanted one, with holes made
+# in both shapes; a switch that a feature behind the marker uses. The design
+# saved and opened again.
+if(BUILD_TESTING)
+  set(flatten_board "${CMAKE_CURRENT_BINARY_DIR}/flatten-board.mitcad")
+  add_test(NAME cli.flatten_board
+           COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/flatten_board.json" --save "${flatten_board}")
+  set_tests_properties(cli.flatten_board PROPERTIES FIXTURES_SETUP cli_flatten_board)
+  add_test(NAME cli.flatten_board_reopened
+           COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/flatten_board_reopened.json" --open "${flatten_board}")
+  set_tests_properties(cli.flatten_board_reopened PROPERTIES FIXTURES_REQUIRED cli_flatten_board)
+endif()
+
 # Chamfers across the tangent edge between a rounding and its face on the
 # stress corpus' remaining shapes (mitcad#3140, after port patch 3038):
 # both rims of a half torus' flat face, a spline extrusion's rounded top rim

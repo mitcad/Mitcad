@@ -1513,6 +1513,143 @@ between them than a kerf is wide, or a cut deeper than the bit reaches
 makes the feature fail with the reason. The board keeps its name, and you
 can edit the values later.
 
+**Slanted kerfs and helices.** *Kerf Angle* leans the kerfs from square to
+the board's edges, so that the bent board winds as a helix instead of
+closing into a ring; *Hand* (Right by default, or Left) says which way it
+winds. Specify By also offers three helix descriptions, each with the
+*Radius*, and the *Turns* when Extent is In Longer Board (End to End winds
+the whole board): *Helix: Radius + Rise* (how far the helix rises
+in one turn), *Helix: Radius + Gap* (the gap between one turn and the
+next) and *Helix: Radius + Height* (the height of the whole helix). They
+work out the Kerf Angle for you, and the result lists the rise, the gap,
+the height and how much of the board the helix uses. Turns must not
+overlap, and the feature fails with the rise or Kerf Angle that avoids it.
+The centers are measured along the board's center line; because slanted
+kerfs reach the board's edges at a different place than on the center
+line, the panel adds the offset at the edges, for marking out by hand. A
+corner of the first or last kerf may run out through the end of the board:
+Kerf Cuts then warns that you should trim the end or move the bend in, and
+leaves the trimming to you.
+
+### Bend Board
+
+**Bend Board** bends a board that Kerf Cuts has cut, in the model itself:
+each kerf becomes a hinge in the wood left under it, and the board folds
+about it until the kerfs close. The result is real geometry (later
+features and other components can use it, and the faces keep their names),
+and the Kerf Cuts stay as they are. [Flatten
+Board](#flatten-board-and-bend-again) lays the board flat again, for CAM
+or for more cuts. Bend Board is in the Solid tab's Modify group, after Kerf
+Cuts.
+
+- *Board*: the body to bend.
+- *Bends*: a row for each Kerf Cuts of the board that no other Bend Board
+  bends yet. Check the ones to bend, and give each its *Amount*, from 0 %
+  (flat) to 100 % (the Kerf Cuts' own angle). One Bend Board can bend
+  several Kerf Cuts, each by its own Amount, when their kerfs are
+  parallel, none lies between the kerfs of another, no kerf overlaps one
+  of another, and all are on one straight stretch of the board (one face
+  or the face opposite, not on two legs of an earlier bend). Kerf Cuts you
+  leave unchecked can be bent by a later Bend Board.
+- *Fixed*: which end of the bends stays where it is, From End (the end
+  the first Kerf Cuts measured from) or Other End.
+
+The panel lists one line for each bend: how many degrees it bent (or, for
+a helix, how many turns), the kerfs' opening left and, at 100 % with two
+kerfs or more, the radius. At less than 100 % it also says how much each
+hinge turns. A Kerf Cuts on the
+face opposite to the first bend's turns the board the other way, closing
+its own kerfs, and its line says "the other way": one Bend Board makes a Z,
+up and down. Slanted kerfs on opposite faces need opposite hands to be
+parallel. A helix bends like any other Kerf Cuts, and its line shows the
+turns.
+
+Type an Amount, or give it a parameter or a Configurations row, and the
+board moves between flat and bent when you change it. Amount is not driven
+by Drive Joint, Animate Joint, Motion Study or Contact Sets, and a bend
+stops at 100 %.
+
+You can move or align the board between its Kerf Cuts and Bend Board: it
+bends where it is. A board with a window in it, or with an end cut like a
+fork, bends too. The flaps of a tray bend in any order, one Bend Board after
+another, whether you cut its corners out before the Kerf Cuts, after them or
+between two bends.
+
+Bend Board fails, with the reason, for a Kerf Cuts that failed or is
+suppressed, kerfs that are not parallel, kerfs of two Kerf Cuts that
+overlap, Kerf Cuts on either side of a bend an earlier Bend Board made (bend
+them with a Bend Board each), a board you flattened (use Bend Again first),
+or a board changed after its Kerf Cuts so that a kerf is no longer there or
+no longer divides it.
+
+### Flatten Board and Bend Again
+
+A board that Bend Board bent has two shapes, flat and bent, and you can
+switch between them at any time. **Flatten Board** lays it flat, all its
+bends at once, and **Bend Again** bends it back to the same angles, wherever
+you have moved it since. It stays one board: what you cut or join in one shape
+is there in the other too.
+
+The board's row in the Browser shows the shape it has now, **Bent** or
+**Flat**, after its name. There are three ways to switch it:
+
+- Click **Bent** or **Flat** in the row. (Where the Browser is too narrow for
+  the board's name and the word, the word is left out: make the Browser wider
+  or use the menu.)
+- Right-click the row, or the board in the 3D view (there the command is
+  under **Solid**), and choose **Flatten Board** or **Bend Again**.
+- Choose Flatten Board or Bend Again in the Solid tab's Modify group, after
+  Bend Board. Select the board first, one at a time; with nothing selected
+  they take the only board there is to switch.
+
+A switch is a step in the timeline, FlattenBoard1 or BendAgain1. When you
+switch back and nothing happened to the board in between (no cut, no move, no
+toolpath computed on it), MitCad takes that step away again instead of adding
+another one. Either way, one Undo takes the switch back. The steps have no
+settings: a double-click on one only says that it has no edit panel.
+
+**A hole through a bend.** The wood under a kerf stretches when the board
+bends, so a hole there has another shape on the flat board. Take a 10 mm hole
+drilled through the corner of a board folded by 90° with 2 mm of wood left:
+on the flat board it is about 14 mm wide in the middle of the bend and about
+10 mm at the outside face, with walls that lean by 45°. The model has these
+walls exactly, but a router that moves in three axes cuts them straight down.
+Where a hole at a bend must fit, drill it after bending the real board. Real
+wood also squeezes a little on the inside of a bend, which the model leaves
+out, so test on scrap first. Holes away from the bends are the same in both
+shapes.
+
+**CAM** needs the board flat: flatten it before you make the setup and its
+toolpaths. While the board is bent, these toolpaths are out of date. Flatten
+it again and, if nothing else changed the board, they are up to date without
+computing them again. Only a toolpath from before the first Bend Board has to
+be computed once more on the flattened board.
+
+A switch is refused, with the reason, and nothing changes, when:
+
+- wood is joined across a bend, such as a block glued into the corner that
+  touches both sides (join it to one side only);
+- the board would fall apart in the other shape, because a cut goes through
+  it under a kerf or a piece touches the rest of the board only in the shape
+  it has now;
+- the board was scaled, mirrored or otherwise changed as a whole (a copy made
+  with Move/Copy does switch, on its own);
+- you moved the board into another component with **Move only the bodies**: that
+  ends the switching. Use Move to Component without that check, which takes
+  the board's features along;
+- the body is a piece that was split off the board. Split off while the board
+  is bent, it can never be flattened; split off while it is flat, it can
+  never be bent again. To get two pieces that switch, copy the board with
+  Move/Copy and cut one part away from each copy;
+- the changes to the board cannot be carried over exactly.
+
+A cut that lies only in the stretched wood of a bend has no width on the flat
+board: it is missing there, with a warning, and comes back when the board is
+bent again. Wood that you joined while the board had one shape and that runs
+into another part of the board in the other shape becomes one with it, also
+with a warning. Split Face changes no wood, so its split shows only in the
+shape in which you made it.
+
 ### Dogbone
 
 **Dogbone** cuts reliefs at the inside corners of a body, for parts cut

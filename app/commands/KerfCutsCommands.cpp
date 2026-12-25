@@ -33,6 +33,11 @@
     QT_TRANSLATE_NOOP("Choice", "Angle"),
     QT_TRANSLATE_NOOP("Choice", "Width"),
     QT_TRANSLATE_NOOP("Choice", "Height"),
+    QT_TRANSLATE_NOOP("Choice", "Helix: Radius + Rise"),
+    QT_TRANSLATE_NOOP("Choice", "Helix: Radius + Gap"),
+    QT_TRANSLATE_NOOP("Choice", "Helix: Radius + Height"),
+    QT_TRANSLATE_NOOP("Choice", "Right"),
+    QT_TRANSLATE_NOOP("Choice", "Left"),
     QT_TRANSLATE_NOOP("Choice", "Outside"),
     QT_TRANSLATE_NOOP("Choice", "Inside"),
     QT_TRANSLATE_NOOP("Choice", "Saw / Straight Bit"),
@@ -71,6 +76,15 @@ const QString kIncludedAngle = QStringLiteral("included_angle");
 const QString kMinThickness = QStringLiteral("min_thickness");
 const QString kKerfsClose = QStringLiteral("kerfs_close");
 const QString kGlueGap = QStringLiteral("glue_gap");
+const QString kKerfAngle = QStringLiteral("kerf_angle");
+const QString kHand = QStringLiteral("hand");
+const QString kRise = QStringLiteral("rise");
+const QString kTurnGap = QStringLiteral("turn_gap");
+const QString kHelixHeight = QStringLiteral("helix_height");
+// The helix choices of Specify By.
+const QString kHelixRise = QStringLiteral("helix_rise");
+const QString kHelixGap = QStringLiteral("helix_gap");
+const QString kTurns = QStringLiteral("turns");
 const QString kResult = QStringLiteral("result");
 // The layout of the last preview (the report's `kerf_cuts`).
 const QString kLayout = QStringLiteral("layout");
@@ -94,6 +108,9 @@ const Choices kMeasures = {
 const Choices kLongerSpecs = {
     {QStringLiteral("radius_angle"), QStringLiteral("Radius + Angle")},
     {QStringLiteral("width_height"), QStringLiteral("Width + Height")},
+    {QStringLiteral("helix_rise"), QStringLiteral("Helix: Radius + Rise")},
+    {QStringLiteral("helix_gap"), QStringLiteral("Helix: Radius + Gap")},
+    {QStringLiteral("helix_height"), QStringLiteral("Helix: Radius + Height")},
 };
 
 const Choices kEndToEndSpecs = {
@@ -102,6 +119,14 @@ const Choices kEndToEndSpecs = {
     {QStringLiteral("width"), QStringLiteral("Width")},
     {QStringLiteral("height"), QStringLiteral("Height")},
     {QStringLiteral("width_height"), QStringLiteral("Width + Height")},
+    {QStringLiteral("helix_rise"), QStringLiteral("Helix: Radius + Rise")},
+    {QStringLiteral("helix_gap"), QStringLiteral("Helix: Radius + Gap")},
+    {QStringLiteral("helix_height"), QStringLiteral("Helix: Radius + Height")},
+};
+
+const Choices kHands = {
+    {QStringLiteral("right"), QStringLiteral("Right")},
+    {QStringLiteral("left"), QStringLiteral("Left")},
 };
 
 const Choices kSides = {
@@ -129,16 +154,34 @@ bool longer(const CommandState& state) { return state.choice(kExtent) != kEndToE
 
 const Choices& specsOf(const CommandState& state) { return longer(state) ? kLongerSpecs : kEndToEndSpecs; }
 
-// Whether the bend's Specify By takes `field` (radius, angle, width, height).
+// Whether the bend's Specify By is one of the helix choices.
+bool helix(const CommandState& state) { return state.choice(kSpecifyBy).startsWith(QStringLiteral("helix_")); }
+
+// Whether the bend's Specify By takes `field` (radius, angle, width, height,
+// kerf_angle, rise, turn_gap, helix_height, turns).
 bool specifies(const CommandState& state, const QString& field) {
   const QString spec = state.choice(kSpecifyBy);
   if (spec == QStringLiteral("radius_angle")) {
-    return field == kRadius || field == kAngle;
+    return field == kRadius || field == kAngle || field == kKerfAngle;
   }
   if (spec == QStringLiteral("width_height")) {
     return field == kWidth || field == kHeight;
   }
-  return spec == field;
+  if (helix(state)) {
+    // A helix takes its radius, its own size and, In Longer Board, its turns.
+    if (field == kTurns) {
+      return longer(state);
+    }
+    return field == kRadius || (spec == kHelixRise && field == kRise) || (spec == kHelixGap && field == kTurnGap) ||
+           (spec == kHelixHeight && field == kHelixHeight);
+  }
+  return spec == field || (field == kKerfAngle && (spec == kRadius || spec == kAngle));
+}
+
+// Whether the kerfs are slanted: a Kerf Angle not 0 (a helix derives its own).
+bool slanted(const CommandState& state) {
+  const double angle = state.value(kKerfAngle);
+  return specifies(state, kKerfAngle) && std::isfinite(angle) && angle > 1e-9;
 }
 
 bool tapered(const CommandState& state) { return state.choice(kTool) != kStraight; }
@@ -269,6 +312,9 @@ InputNote resultNote(const CommandState& state, const CommandContext& context) {
   const int count = layout.value(QStringLiteral("count")).toInt();
   QStringList lines;
   const QString angle = number(std::round(layout.value(QStringLiteral("angle_deg")).toDouble() * 10.0) / 10.0);
+  // The kerfs' lean from square (the query gives it only when it is not 0).
+  const double kerfAngle = layout.value(QStringLiteral("kerf_angle_deg")).toDouble();
+  const bool slantedKerfs = kerfAngle > 0.0;
   if (count == 1) {
     // One kerf may stay open at the bend: the count rounds up.
     if (layout.value(QStringLiteral("gap_at_target")).toDouble() > 0.001) {
@@ -276,6 +322,15 @@ InputNote resultNote(const CommandState& state, const CommandContext& context) {
     } else {
       lines << QObject::tr("1 cut of %1, closed at %2°").arg(length("kerf_width"), angle);
     }
+  } else if (slantedKerfs) {
+    // The spacing is square to the kerfs, the centers are on the center line.
+    const double along = layout.value(QStringLiteral("spacing")).toDouble() / std::cos(kerfAngle * 3.14159265358979323846 / 180.0);
+    // The count as %n (docs/ui-conventions.md, "Counts").
+    lines << QObject::tr("%n cut(s) of %1 · %2 apart square to the kerfs (%3 on the center line) · %4 wood between · "
+                         "kerfs %5 open at %6°",
+                         nullptr, count)
+                 .arg(length("kerf_width"), length("spacing"), shortNumber(along, context) + QLatin1Char(' ') + unit,
+                      length("wood_between"), length("gap_at_target"), angle);
   } else {
     // The count as %n (docs/ui-conventions.md, "Counts").
     lines << QObject::tr("%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°", nullptr, count)
@@ -290,12 +345,44 @@ InputNote resultNote(const CommandState& state, const CommandContext& context) {
                  .arg(number(std::round(included * 100.0) / 100.0),
                       number(std::round(included * 50.0) / 100.0));
   }
+  if (slantedKerfs) {
+    const QString lean = number(std::round(kerfAngle * 10.0) / 10.0);
+    if (layout.contains(QStringLiteral("rise"))) {
+      lines << QObject::tr("Helix: kerfs at %1° · rises %2 a turn · %3 between turns · %4 turns · %5 high · uses %6 of "
+                           "board")
+                   .arg(lean, length("rise"), length("turn_gap"), number(layout.value(QStringLiteral("turns")).toDouble()),
+                        length("helix_height"), length("board_length_used"));
+    } else {
+      lines << QObject::tr("Kerfs at %1° from square, %2 hand")
+                   .arg(lean, shownLabel(kHands, layout.value(QStringLiteral("hand")).toString()));
+    }
+  }
   QStringList centers;
   for (const QJsonValue& center : layout.value(QStringLiteral("centers")).toArray()) {
     centers << shortNumber(center.toDouble(), context);
   }
-  lines << QObject::tr("Centers from the end (%1): %2").arg(unit, centers.join(QStringLiteral(", ")));
+  if (slantedKerfs) {
+    lines << QObject::tr("Centers on the center line, from the end (%1): %2 · ± %3 at the edges")
+                 .arg(unit, centers.join(QStringLiteral(", ")), length("edge_offset"));
+  } else {
+    lines << QObject::tr("Centers from the end (%1): %2").arg(unit, centers.join(QStringLiteral(", ")));
+  }
   return InputNote{lines.join(QLatin1Char('\n')), {}, {}};
+}
+
+// Whether a value's text is empty or a plain zero ("0", "0 deg", "0°"):
+// a Kerf Angle of 0 stays out of the definition (square kerfs).
+bool plainZero(const QString& expression) {
+  QString text = expression.trimmed();
+  if (text.endsWith(QChar(0x00B0))) {
+    text.chop(1);
+  }
+  if (text.isEmpty()) {
+    return true;
+  }
+  bool number = false;
+  const double value = text.section(QLatin1Char(' '), 0, 0).toDouble(&number);
+  return number && value == 0.0 && text.count(QLatin1Char(' ')) <= 1;
 }
 
 // A value input's expression into the definition, when it has one.
@@ -369,6 +456,29 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("How high the bend rises over its span"))
           .withVisible([](const CommandState& state) { return specifies(state, kHeight); }),
+      valueInput(kKerfAngle, QObject::tr("Kerf Angle"), ValueKind::Angle, QStringLiteral("0"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("How far the kerfs lean from square to the board's edges; 0 for a ring, more for a helix"))
+          .withVisible([](const CommandState& state) { return specifies(state, kKerfAngle); }),
+      valueInput(kRise, QObject::tr("Rise per Turn"), ValueKind::Length, QStringLiteral("120 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the helix climbs along its axis in one turn"))
+          .withVisible([](const CommandState& state) { return specifies(state, kRise); }),
+      valueInput(kTurnGap, QObject::tr("Gap Between Turns"), ValueKind::Length, QStringLiteral("20 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The space between one turn of the board and the next"))
+          .withVisible([](const CommandState& state) { return specifies(state, kTurnGap); }),
+      valueInput(kHelixHeight, QObject::tr("Helix Height"), ValueKind::Length, QStringLiteral("300 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The height of the whole helix, the board's width included"))
+          .withVisible([](const CommandState& state) { return specifies(state, kHelixHeight); }),
+      valueInput(kTurns, QObject::tr("Turns"), ValueKind::Unitless, QStringLiteral("1.5"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How many turns the helix makes in the board"))
+          .withVisible([](const CommandState& state) { return specifies(state, kTurns); }),
+      choiceInput(kHand, QObject::tr("Hand"), kHands, QStringLiteral("right"))
+          .withTooltip(QObject::tr("Which way the helix winds, Right or Left"))
+          .withVisible([](const CommandState& state) { return helix(state) || slanted(state); }),
       choiceInput(kRadiusSide, QObject::tr("Measured On"), kSides, QStringLiteral("outside"))
           .withTooltip(QObject::tr("Whether Radius, Width and Height are of the bend's outside or inside"))
           .withVisible([](const CommandState& state) {
@@ -466,10 +576,25 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
       addValue(result.def, kDistance, state, kDistance);
     }
     result.def.insert(kSpecifyBy, state.choice(kSpecifyBy));
-    for (const QString& field : {kRadius, kAngle, kWidth, kHeight}) {
+    for (const QString& field : {kRadius, kAngle, kWidth, kHeight, kRise, kTurnGap, kHelixHeight}) {
       if (specifies(state, field)) {
         addValue(result.def, field, state, field);
       }
+    }
+    // Only a slanted kerf has a Kerf Angle and a Hand; a helix derives its angle.
+    // A Kerf Angle typed as a parameter or an expression is kept even while it
+    // is 0 now; a plain 0 is left out (square kerfs).
+    const bool kerfAngleSet = specifies(state, kKerfAngle) && !plainZero(state.expression(kKerfAngle));
+    if (kerfAngleSet) {
+      addValue(result.def, kKerfAngle, state, kKerfAngle);
+    }
+    if (helix(state) || slanted(state) || kerfAngleSet) {
+      if (state.choice(kHand) == QStringLiteral("left")) {
+        result.def.insert(kHand, QStringLiteral("left"));
+      }
+    }
+    if (helix(state) && longer(state)) {
+      addValue(result.def, kTurns, state, kTurns);
     }
     if (state.choice(kRadiusSide) == QStringLiteral("inside")) {
       result.def.insert(kRadiusSide, QStringLiteral("inside"));
@@ -527,13 +652,14 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
     choice(kExtent, kLonger);
     choice(kMeasureTo, QStringLiteral("start"));
     choice(kSpecifyBy, QStringLiteral("radius_angle"));
+    choice(kHand, QStringLiteral("right"));
     choice(kRadiusSide, QStringLiteral("outside"));
     choice(kTool, kStraight);
     choice(kTaperBy, QStringLiteral("angle"));
     choice(kKerfsClose, QStringLiteral("touching"));
     state.setChoice(kLibrary, QString());
     for (const QString& field :
-         {kDistance, kRadius, kAngle, kWidth, kHeight, kKerfWidth, kFluteLength, kDiameter, kIncludedAngle,
+         {kDistance, kRadius, kAngle, kKerfAngle, kRise, kTurnGap, kHelixHeight, kTurns, kWidth, kHeight, kKerfWidth, kFluteLength, kDiameter, kIncludedAngle,
           kMinThickness, kGlueGap}) {
       loadValue(state, field, feature.value(field), feature, context);
     }

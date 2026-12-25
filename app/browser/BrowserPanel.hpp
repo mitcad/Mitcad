@@ -224,6 +224,10 @@ struct BrowserNode {
   bool transparent = false;
   // A body: a mesh body (mitcad#399); its item's geometry is "mesh".
   bool mesh = false;
+  // A body that is a board a Bend Board bent: its shape now, "flat" or
+  // "bent", shown as a badge after its name; empty for every other body. A
+  // click on the badge switches the board to its other shape.
+  QString boardShape;
   // A body, a component or a Bodies folder that Isolate leaves out
   // (mitcad#1700): its eye is off whatever `visible` says (dimmed when only
   // the isolation hides it), and a click adds it to the isolation.
@@ -833,6 +837,7 @@ public:
     QVector<QRect> sketches;
     bool sketchList = false;
     QRect policy; // the design policy's badge (mitcad#4042; empty without one)
+    QRect board;  // a bent board's Flat or Bent (empty without one)
   };
   RowPlaces rowPlaces(const QString& path) const;
   // Whether `at` (in the tree's viewport) is on `row`'s Show eye where a
@@ -908,6 +913,8 @@ signals:
   void eyeSwipeEnded(bool cancelled);
   // The Assembly Pose marker left of a component row's eye (mitcad#3494).
   void assemblyPoseClicked(const mitcad::BrowserNode& node);
+  // The Flat or Bent after a bent board's name.
+  void boardShapeClicked(const mitcad::BrowserNode& node);
   void activateClicked(const mitcad::BrowserNode& node);
   // The Root row's preset icon clicked (mitcad#3547): Design Policy for the
   // root, its presets checked against what the root holds.
@@ -1212,6 +1219,8 @@ private:
   // The rows logged last with an Assembly Pose marker, by path, with the
   // marker (mitcad#3494).
   QHash<QString, QString> m_loggedAssemblyPoses;
+  // The rows logged last with a bent board's shape, by path, with it.
+  QHash<QString, QString> m_loggedBoards;
   // The rows logged last as hidden with a parent, by path (mitcad#1995),
   // and the hidden occurrences above the rows being added now (their
   // nearest one's name, their paths).

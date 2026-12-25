@@ -797,6 +797,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("build_mount_refresh", Model),
     // A body's own grain direction (mitcad#4366).
     ("set_body_grain", Model),
+    // A bent board switched between flat and bent.
+    ("switch_board", Model),
     // The eye of a joint's row (mitcad#4351): display state.
     ("set_joint_shown", Model),
     // A mount dissolved into separate features (mitcad#4578).
@@ -1732,6 +1734,10 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("symbol_import", FileIo),
     // What a print appearance does on a body's faces (mitcad#6169).
     ("print_appearance", Model),
+    // A Bend Board feature's bends and hinges.
+    ("bend_board", Model),
+    // The boards a Bend Board bent and the shape each has.
+    ("board_states", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

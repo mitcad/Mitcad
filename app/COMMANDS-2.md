@@ -18539,7 +18539,12 @@ panel exists but cannot hold this definition, the notice says why in
 words (`CommandDef::editRefusal`, mitcad#1885): "Its panel cannot edit
 this feature: An origin is geometry the panel cannot show, such as a
 fixed point, axis or plane. Its values can be changed in Edit
-Parameters." (log: `... no edit panel (<why>); ...`). A feature of a linked
+Parameters." (log: `... no edit panel (<why>); ...`). A feature without a
+value of its own (`featureHasValues`, `browser/ParameterLocations.hpp`: no
+field of it in the model's `parameter_locations`), such as Flatten Board or
+a loft without conditions, gets the notice without the sentence on Edit
+Parameters and without its button (log: `Edit of <uid> (<type>): no edit
+panel`). A feature of a linked
 design still shows its Open Linked Design notice (mitcad#1416); a derived
 part, the options of a linked design inserted with them, opens its panel.
 
@@ -18768,6 +18773,7 @@ nothing:
 | Hole | Place On (a face) |
 | Dogbone | Corners |
 | Kerf Cuts | Face, From |
+| Bend Board | Board |
 | Fill Cavity | Body, Seed Face (not Cap) |
 | Combine | Target Body (not Tool Bodies) |
 | Gear, Pulley, Bearing, Coil, Box, Cylinder, Cone, Sphere, Torus (`solid.gear`, …) | Place On (a face or a vertex; not a shaft, below) |

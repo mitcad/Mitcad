@@ -296,6 +296,14 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
       atTop.append(def.get());
       continue;
     }
+    // An action that says which items it takes (Flatten Board and Bend
+    // Again on a bent board): the selection alone completes it.
+    if (def->kind == CommandDef::Kind::Action && def->offeredFor) {
+      if (isAvailable(*def) && def->offeredFor(selection)) {
+        fitting[static_cast<int>(kindOf(*def))].append({def.get(), true});
+      }
+      continue;
+    }
     const InputDef* input = def->primarySelection();
     // Taken by the first selection input, or spread over the inputs
     // (mitcad#2111: a face with a point).

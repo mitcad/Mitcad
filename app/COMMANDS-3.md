@@ -22220,9 +22220,16 @@ plate. Its icon `kerf_cuts` is the timeline's too (`featureIcon`).
   *Extent* (In Longer Board, End to End), *Measure To* (Curve Start, Curve
   Middle) and *Distance* (`100 mm`) while In Longer Board, *Specify By*
   (In Longer Board: Radius + Angle, Width + Height; End to End: Radius,
-  Angle, Width, Height, Width + Height; a change of Extent takes the first
-  one the other offers), *Radius* (`300 mm`), *Angle* (`90 deg`), *Width*
-  (`424 mm`), *Height* (`88 mm`), each while Specify By takes it, *Measured
+  Angle, Width, Height, Width + Height; both lists end with Helix: Radius
+  + Rise, Helix: Radius + Gap and Helix: Radius + Height; a change of
+  Extent takes the first one the other offers), *Radius* (`300 mm`),
+  *Angle* (`90 deg`), *Width* (`424 mm`), *Height* (`88 mm`), each while
+  Specify By takes it, *Kerf Angle* (`0`, how far the kerfs lean from
+  square; Radius + Angle, Radius, Angle), *Rise per Turn* (`120 mm`),
+  *Gap Between Turns* (`20 mm`) and *Helix Height* (`300 mm`) for the
+  helix choice that takes it, *Turns* (`1.5`, unitless; the helix choices
+  In Longer Board only), *Hand* (Right, Left) while Kerf Angle is not 0 or
+  a helix choice is made, *Measured
   On* (Outside, Inside) while one of Radius, Width or Height shows,
   *Tool* (Saw / Straight Bit, V-Bit / Tapered, Flat Tip, Tapered, Ball
   Tip), *From Library*, *Kerf Width* (`2 mm`, straight), *Tip Width*
@@ -22249,13 +22256,24 @@ plate. Its icon `kerf_cuts` is the timeline's too (`featureIcon`).
   closed at 90°", or "1 cut of 2 mm, 0.52 mm open at 5°" while it stays
   open), the radii, arc and depth, a tapered bit's included and
   per-side angle, and the centers from the end, lengths in the design's
-  unit.
+  unit. With slanted kerfs (the report has `kerf_angle_deg`) the count line
+  says "26.7 mm apart square to the kerfs (26.9 mm on the center line)", a
+  helix line follows the radii ("Helix: kerfs at 7.3° · rises 120 mm a turn
+  · 19.2 mm between turns · 1.5 turns · 279 mm high · uses 1425 mm of
+  board"; without a helix choice "Kerfs at 30° from square, Right hand")
+  and the centers line says they are on the center line and ends "± 6.4 mm
+  at the edges". The model's warnings (a first kerf that runs out through
+  the board's end) show as Kerf Cuts' other warnings.
 - The preview draws what the kerfs remove as a cut, see-through red over the
   board (`CommandDef::cutPreview`, mitcad#4891: logged `Preview Kerf Cuts
   tool drawn as: cut`).
 - `build`: the face's body; `from_face` or `from_edge`; Extent End to End
   as `end_to_end`, else `distance` and Curve Middle as `measure_to`;
-  `specify_by` and the values it takes; Inside as `radius_side`; `tool`
+  `specify_by` and the values it takes (`kerf_angle` only when its text
+  is not a plain 0, so that a parameter or an expression that is 0 now is
+  kept, `hand` only Left and only with a kerf angle or a helix, `rise`,
+  `turn_gap` or `helix_height` by the choice, `turns` for the helix
+  choices In Longer Board); Inside as `radius_side`; `tool`
   and its values (Tip Width or Ball Radius as `tip`; Flute Length with
   Taper By Flute Length as `taper_by`), an empty Flute Length or Glue Gap
   left out; `min_thickness`; Glue Gap as `kerfs_close` with `glue_gap`.
