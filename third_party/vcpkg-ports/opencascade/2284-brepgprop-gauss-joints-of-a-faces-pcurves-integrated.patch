@@ -280,8 +280,8 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +    return;
 +  }
 +
-+  // Gauss points along a joint and in u on each knot span from the lowest u.
-+  const int   aNbT = 4;
++  // Sample pinched joints finely before integrating in u on each knot span.
++  const int   aNbT = 16;
 +  math_Vector aTP(1, aNbT);
 +  math_Vector aTW(1, aNbT);
 +  math::GaussPoints(aNbT, aTP);

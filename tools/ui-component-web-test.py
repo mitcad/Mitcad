@@ -459,9 +459,10 @@ def rest_and_reopen(port):
         "expect-widget-property componentBrowserAddress text '%s'" % address,
         # A page loaded there, and a download that comes in once.
         "mark",
-        "invoke-widget componentBrowserAddress clear",
         "focus-widget componentBrowserAddress",
+        "key Ctrl+A",
         "type %s" % address,
+        "expect-widget-property componentBrowserAddress text '%s'" % address,
         "key Return",
         "expect-log '^Component browser page: %s/index\\.html \\(4 links\\)$' 60" % host,
         "mark",

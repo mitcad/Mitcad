@@ -1486,6 +1486,8 @@
 //   capture <var> <regex> [seconds]   the last line since the mark that
 //                           matches (10 s); group 1 (or all) into ${var}
 //   set <var> <value>
+//   tab-focus-value <var> <all-controls> <text-only>
+//                           store the value for the current Qt tab focus setting
 //   expect-near <actual> <expected> [rel] [abs]   numbers: |a - e| <=
 //                           max(rel * |e|, abs); rel 1e-6, abs 0.01 by default
 //   expect-less <smaller> <larger>   numbers: smaller < larger

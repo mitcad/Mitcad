@@ -901,8 +901,8 @@ version read and its run line (a failed run's too, so that a refusal shows
 which read failed), and uninstalls. Every run, and the installer just for
 the current user, is started without administrator rights (Safer's normal
 user level at medium integrity, `run_unelevated`), as a person's start is
-by either route, also in the VM's elevated session; each run's line must
-say `elevated no`. In a build with `MITCAD_UPDATE_TEST_HOOKS` one more
+by either route, also in the VM's elevated session; each started
+process must be at medium integrity. In a build with `MITCAD_UPDATE_TEST_HOOKS` one more
 run of each scope has no web browser component: it accepts the download
 (the build's component, packaged, signed with a key made for the run and
 served by `tools/update-test-server.py`; needs `openssl`) and opens the

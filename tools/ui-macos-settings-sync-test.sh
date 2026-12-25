@@ -18,6 +18,7 @@ fi
 ui_init "$1" "$3"
 cli=$2
 UI_TIMEOUT=90
+export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
 work=$UI_OUT/files
 mkdir -p "$work/shots"
 address=$work/address-$$

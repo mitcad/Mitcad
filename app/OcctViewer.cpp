@@ -12881,12 +12881,21 @@ void OcctViewer::restoreCamera() {
   endViewAnimation();
   if (!m_savedCamera.IsNull()) {
     const CameraProjection projection = cameraProjection();
-    // In the view's aspect now, with the height the saved view showed: the
-    // window may have been resized in the sketch (mitcad#1996).
-    mitcad::copyCameraKeepingAspect(*m_view->Camera(), m_savedCamera);
+    Graphic3d_Camera& camera = *m_view->Camera();
+    // Use the current OCCT viewport dimensions. The camera can still have
+    // the old aspect when a resize and Finish Sketch arrive together.
+    if (!m_view->Window().IsNull()) {
+      int pixelsWide = 0;
+      int pixelsHigh = 0;
+      m_view->Window()->Size(pixelsWide, pixelsHigh);
+      if (pixelsWide > 0 && pixelsHigh > 0) {
+        camera.SetAspect(static_cast<double>(pixelsWide) / pixelsHigh);
+      }
+    }
+    // Fit the height of the saved view to the current aspect (mitcad#1996).
+    mitcad::copyCameraKeepingAspect(camera, m_savedCamera);
     m_savedCamera.Nullify();
     // Anaglyph 3D switched in the sketch stays as it is (mitcad#1449).
-    Graphic3d_Camera& camera = *m_view->Camera();
     keepProjection(camera);
     // A projection chosen while editing also applies to the restored view.
     if (!m_anaglyph && !m_orthographicFaces &&

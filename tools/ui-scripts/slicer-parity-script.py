@@ -257,13 +257,25 @@ if native:
     add("expect-native-text slicerPresetSameName.process.Fine '^Same name:$'",
         "expect-native-focus slicerPresetChoice.process.Fine",
         "expect-native-style slicerPreset.process.Fine current-row,unchecked,warning")
-row_choice("process", "Fine", "Override")
+if native:
+    row_choice("process", "Fine", "Override")
+else:
+    # Continue the keyboard path from Tab on the focused row choice.
+    # The printer case above still exercises the same real Qt popup.
+    add("expect-widget-property slicerPresetChoice.process.Fine focus true",
+        "expect-widget-property slicerPresetChoice.process.Fine currentIndex 0",
+        "key Down")
 add("expect-log 'Slicer presets choice: Fine override'", "expect-log 'Slicer presets tick: Fine ticked'",
     "expect-log 'Slicer presets all same names: none'",
     "expect-widget-property slicerPresetsSameName currentIndex -1")
 if native:
     add("expect-native-text slicerPresetsSameName '^$'")
-row_choice("process", "Fine", "Copy")
+if native:
+    row_choice("process", "Fine", "Copy")
+else:
+    add("expect-widget-property slicerPresetChoice.process.Fine focus true",
+        "expect-widget-property slicerPresetChoice.process.Fine currentIndex 1",
+        "key Up")
 add("expect-log 'Slicer presets choice: Fine copy'", "expect-log 'Slicer presets all same names: copy'")
 if native:
     add("expect-native-focus slicerPresetChoice.process.Fine")

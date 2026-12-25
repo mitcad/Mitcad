@@ -245,6 +245,7 @@ const TestDriver::StepSpec kSpecs[] = {
     {"expect-never", 1, 1, TestDriver::kIdle},
     {"capture", 2, 3, TestDriver::kPlain},
     {"set", 2, 2, TestDriver::kPlain},
+    {"tab-focus-value", 3, 3, TestDriver::kPlain},
     {"expect-near", 2, 4, TestDriver::kPlain},
     {"expect-less", 2, 2, TestDriver::kPlain},
     // The process's memory footprint (mitcad#2452, mitcad#2485): `capture-
@@ -4380,8 +4381,10 @@ void TestDriver::run(const Step& step) {
         },
         limit, QStringLiteral("'%1' is not in the log since the mark").arg(a.at(1)),
         [this, variable, value] { m_vars.insert(variable, *value); });
-  } else if (name == QLatin1String("set")) {
-    m_vars.insert(a.at(0), a.at(1));
+  } else if (name == QLatin1String("set") || name == QLatin1String("tab-focus-value")) {
+    const bool textOnly = name == QLatin1String("tab-focus-value") &&
+                          QGuiApplication::styleHints()->tabFocusBehavior() != Qt::TabFocusAllControls;
+    m_vars.insert(a.at(0), a.at(textOnly ? 2 : 1));
   } else if (name == QLatin1String("capture-footprint") || name == QLatin1String("expect-footprint-within")) {
     const double now = processFootprintMb();
     if (now < 0) { fail(line, QStringLiteral("the process footprint is not known on this system")); return; }

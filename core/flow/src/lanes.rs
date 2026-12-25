@@ -34,10 +34,10 @@ impl Lanes {
         Self(out)
     }
 
-    /// `1 / self`.
+    /// `1 / self`, without materializing a vector for the scalar.
     #[inline(always)]
     pub fn inverse(self) -> Self {
-        Self::all(1.0).with(self, |a, b| a / b)
+        Self(std::array::from_fn(|index| 1.0 / self.0[index]))
     }
 
     /// `|self| / (|self| + limit)`.
@@ -80,7 +80,7 @@ impl Mul<Lanes> for f32 {
     type Output = Lanes;
     #[inline(always)]
     fn mul(self, other: Lanes) -> Lanes {
-        Lanes::all(self).with(other, |a, b| a * b)
+        Lanes(std::array::from_fn(|index| self * other.0[index]))
     }
 }
 
@@ -88,7 +88,7 @@ impl Add<Lanes> for f32 {
     type Output = Lanes;
     #[inline(always)]
     fn add(self, other: Lanes) -> Lanes {
-        Lanes::all(self).with(other, |a, b| a + b)
+        Lanes(std::array::from_fn(|index| self + other.0[index]))
     }
 }
 
@@ -96,6 +96,6 @@ impl Neg for Lanes {
     type Output = Self;
     #[inline(always)]
     fn neg(self) -> Self {
-        Lanes::ZERO.with(self, |a, b| a - b)
+        Lanes(std::array::from_fn(|index| 0.0 - self.0[index]))
     }
 }

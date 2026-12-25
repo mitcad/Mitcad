@@ -28948,7 +28948,7 @@ seen on Windows.
   and the installer just for the current user, without administrator
   rights (`run_unelevated` in `tools/ui-tutorials-test.py`: Safer's normal
   user level of the session's token at medium integrity, through
-  `CreateProcessAsUserW`), and each run's line must say `elevated no`. A
+  `CreateProcessAsUserW`), and each started process must be at medium integrity. A
   run that fails, also one stopped by a refusal, prints its version-read
   lines (`Component browser: Windows' version …`, `not started: …`, `run:
   …`) in the test's own output, so that the VM run names the failing read,

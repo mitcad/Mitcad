@@ -661,6 +661,7 @@ vcpkg_from_github(
         6287-brepoffset-sharp-wall-of-a-notched-cup-built.patch
         6493-shapeupgrade-unifysamedomain-degenerated-edge-before-the-edge-past-it.patch
         6217-chfi3d-rounding-beside-an-earlier-one-takes-it-away-to-the-plane-beyond.patch
+        6132-bopalgo-preserve-the-tangent-spherical-rim-during-defeaturing.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

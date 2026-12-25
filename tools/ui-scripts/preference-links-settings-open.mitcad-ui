@@ -17,6 +17,7 @@ mark
 command tools.preferences.appearance
 focus-dialog '^Settings$'
 wait-idle
+expect-widget-property hoverColor visible true
 focus-main
 wait-idle
 

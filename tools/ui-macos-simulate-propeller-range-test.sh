@@ -40,7 +40,7 @@ for chrome in floating docked; do
   ui_expect_log 'TestDriver: done' \
     "$chrome: a range of three pitches solved on a copy, the best step marked and used"
   ui_expect_no_log 'TestDriver: FAIL|OCCT view event failed' "$chrome: all assertions passed"
-  ui_expect_log 'Flow study Propeller1 range done: 3 step(s)' "$chrome: three steps solved"
+  ui_expect_log '^Flow study Propeller1 range done: 3 step[(]s[)]$' "$chrome: three steps solved"
   ui_expect_log 'Flow study Propeller1 values used: step 1: Pitch, Factor' "$chrome: the best step's pitch put into the design"
 done
 if [ "$UI_FAILURES" -gt 0 ]; then

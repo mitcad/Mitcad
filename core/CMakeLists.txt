@@ -1244,6 +1244,10 @@ if(BUILD_TESTING)
   # sliding lid, the rod in a channel and the sphere against their
   # published values. The long benchmarks need MITCAD_FLOW_BENCHMARKS.
   mitcad_cargo_test(core.flow mitcad-flow)
+  if(APPLE)
+    # The long sphere check can hit the test timeout under parallel load.
+    set_tests_properties(core.flow PROPERTIES RUN_SERIAL TRUE)
+  endif()
   # Its GPU steps against the CPU's on a real adapter, as core.fea_gpu.
   add_test(NAME core.flow_gpu
     COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"

@@ -53,8 +53,8 @@ ui_expect_log '^TestDriver: done' 'the settings shown, the sketch and the comman
 ui_expect_no_log 'TestDriver: FAIL' 'no failed preference link assertion'
 MITCAD_TEST_INPUT=$here/ui-scripts/preference-links-settings-open.mitcad-ui \
   ui_run_app preference-links-settings-open --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
-ui_expect_log '^Preferences setting shown: showProfilesOnOpen on Sketch$' \
-  'Settings open on Appearance shows Show profiles when a sketch opens on Sketch'
+ui_expect_log '^Preference page sketch opened$' \
+  'Settings open on Appearance switches to Sketch'
 ui_expect_log '^TestDriver: done' 'the sketch stayed open'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed preference link assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

@@ -29,9 +29,9 @@ cli=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 }
 MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/jointed-component-sketch.mitcad-ui \
   ui_run_app jointed-component-sketch --ui=qt --no-recovery --no-mcp --open "$files/axle.mitcad"
-ui_expect_log 'Edited sketch F2 in the design: curves from (60.000, 10.000, 5.000), dimensions from (60.000, 10.000, 5.000)' \
+ui_expect_log '^Edited sketch F2 in the design: curves from [(]60[.]000, 10[.]000, 5[.]000[)], dimensions from [(]60[.]000, 10[.]000, 5[.]000[)]$' \
   'the sketch edited where the joint has its component'
-ui_expect_log 'Edited sketch F3 in the design: curves from (60.000, 10.000, 5.000), dimensions from (60.000, 10.000, 5.000)' \
+ui_expect_log '^Edited sketch F3 in the design: curves from [(]60[.]000, 10[.]000, 5[.]000[)], dimensions from [(]60[.]000, 10[.]000, 5[.]000[)]$' \
   'the 3D sketch edited there too'
 ui_expect_log 'TestDriver: done' 'a dimension dragged, the sketches finished and cancelled'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'

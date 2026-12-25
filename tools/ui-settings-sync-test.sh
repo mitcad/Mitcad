@@ -61,6 +61,7 @@ export MITCAD_TEST_CLOUD_ENABLED=1
 export MITCAD_TEST_KEYCHAIN=off
 export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
 export MITCAD_CLOUD_SHOTS=$SHOTS
+export MITCAD_TEST_PREFERENCES_DONE=Escape
 
 ui_start_display
 run_steps settings-sync.mitcad-ui 'the settings sync steps'

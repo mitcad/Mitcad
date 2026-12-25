@@ -11,6 +11,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLocale>
 
 namespace {
 
@@ -178,6 +179,8 @@ void motionTests() {
 }
 
 void textTests() {
+  const QLocale before;
+  QLocale::setDefault(QLocale::c());
   const Units metric = unitsFor(QStringLiteral("mm"));
   const Units inch = unitsFor(QStringLiteral("in"));
   CHECK(flightSpeedText(8.24, metric) == QStringLiteral("8.2 m/s"));
@@ -189,6 +192,7 @@ void textTests() {
   CHECK(!flightStallText(0.4).isEmpty());
   CHECK(flightEndText(9.2, metric).contains(QStringLiteral("9 m/s")));
   CHECK(!flightEndText(-1.0, metric).contains(QStringLiteral("ground")));
+  QLocale::setDefault(before);
 }
 
 } // namespace

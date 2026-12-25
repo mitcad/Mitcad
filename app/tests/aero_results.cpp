@@ -14,6 +14,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLocale>
 #include <QStringList>
 
 namespace {
@@ -208,11 +209,14 @@ void sectionTests() {
 
 int aeroResultsTests() {
   failures = 0;
+  const QLocale before;
+  QLocale::setDefault(QLocale::c());
   balanceTests();
   flightTests();
   sceneTests();
   colorTests();
   sectionTests();
+  QLocale::setDefault(before);
   return failures;
 }
 
