@@ -199,6 +199,11 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     snapshot.sheets = model.queryArray(QStringLiteral("sheet_bodies"));
   } catch (const std::exception&) {
   }
+  // The boards a Bend Board bent and the shape each has now.
+  try {
+    snapshot.boardStates = model.queryArray(QStringLiteral("board_states"));
+  } catch (const std::exception&) {
+  }
   // Motion studies and contact sets (mitcad#454).
   snapshot.motionStudies = model.queryArray(QStringLiteral("motion_studies"));
   snapshot.contactSets = model.queryArray(QStringLiteral("contact_sets"));
@@ -1246,6 +1251,15 @@ QJsonObject DocumentSnapshot::sheet(const QString& body) const {
   return {};
 }
 
+QString DocumentSnapshot::boardShape(const QString& body) const {
+  for (const QJsonValue& value : boardStates) {
+    if (value.toObject().value(QStringLiteral("body")).toString() == body) {
+      return value.toObject().value(QStringLiteral("shape")).toString();
+    }
+  }
+  return {};
+}
+
 QString featureIcon(const QString& type) {
   static const QHash<QString, QString> icons = {
       // A sketch feature's violet sheet (mitcad#2785), its own asset apart
@@ -1372,6 +1386,11 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("dogbone"), QStringLiteral("dogbone")},
       // Kerf Cuts features (mitcad/Mitcad#964).
       {QStringLiteral("kerf_cuts"), QStringLiteral("kerf_cuts")},
+      // Bend Board features.
+      {QStringLiteral("bend_board"), QStringLiteral("bend_board")},
+      // Flatten Board and Bend Again features.
+      {QStringLiteral("flatten_board"), QStringLiteral("flatten_board")},
+      {QStringLiteral("bend_again"), QStringLiteral("bend_again")},
       // Mortise and Tenon (mitcad#1012).
       {QStringLiteral("mortise_tenon"), QStringLiteral("mortise-tenon")},
       // Convert Mesh (mitcad#462, mitcad#1082).

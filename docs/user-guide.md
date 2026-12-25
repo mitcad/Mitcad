@@ -96,6 +96,8 @@ search: type the start of a command's name and press Enter.
   - [Knurl](user-guide/modify-features.md#knurl)
   - [Wrap Body](user-guide/modify-features.md#wrap-body)
   - [Kerf Cuts](user-guide/modify-features.md#kerf-cuts)
+  - [Bend Board](user-guide/modify-features.md#bend-board)
+  - [Flatten Board and Bend Again](user-guide/modify-features.md#flatten-board-and-bend-again)
   - [Dogbone](user-guide/modify-features.md#dogbone)
   - [Fill Cavity](user-guide/modify-features.md#fill-cavity)
   - [Delete Face](user-guide/modify-features.md#delete-face)

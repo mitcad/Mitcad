@@ -559,6 +559,10 @@ struct VariantHead {
     /// show their source's material and appearance after a warm open.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     made_from: BTreeMap<BodyUid, BodyUid>,
+    /// The rigid motion a Move/Copy or an Align made, so that a later
+    /// feature can follow it back after a warm open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    moved: Option<crate::transform::Transform>,
     /// Edges this evaluation found, so restoring it also records them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     found_edges: Vec<crate::topo::EdgeName>,
@@ -659,6 +663,12 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         FeatureDef::MeasuredParameter(_) => false,
         // Flatten (mitcad#6260): its folds are found again with its body.
         FeatureDef::Flatten(_) => false,
+        // Bend Boards: their hinges are found again.
+        FeatureDef::BendBoard(_) => false,
+        // Flatten Boards: the boards of the bends they open are not stored.
+        FeatureDef::FlattenBoard(_) => false,
+        // Nor those of the bends a Bend Again closes.
+        FeatureDef::BendAgain(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,
@@ -1216,6 +1226,7 @@ impl ResultStore {
                 flange_sizes: output.flange_sizes.clone(),
                 setback_corners: output.setback_corners.clone(),
                 made_from: output.made_from.clone(),
+                moved: output.moved,
                 found_edges: output.found_edges.clone(),
                 edge_places: output.edge_places.clone(),
                 kept_faces: output.kept_faces.clone(),
@@ -1587,6 +1598,7 @@ fn restore<K: Kernel>(
         flange_sizes: head.flange_sizes.clone(),
         setback_corners: head.setback_corners.clone(),
         made_from: head.made_from.clone(),
+        moved: head.moved,
         // Not stored: an Intersection Curve is not storable.
         curve: None,
         // Not stored: a 3D sketch is not storable (mitcad#1521).
@@ -1614,6 +1626,9 @@ fn restore<K: Kernel>(
         source_names: Vec::new(),
         // Not stored: a Flatten is not storable (mitcad#6260).
         folds: Vec::new(),
+        // Not stored: a Bend Board is not storable.
+        bend_board: None,
+        board_pairs: None,
     })
 }
 

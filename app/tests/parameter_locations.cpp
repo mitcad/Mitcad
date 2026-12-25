@@ -8,7 +8,8 @@
 // of its uses), then the formulas and the other uses, Not Used last; by
 // name a heading per parameter with each use once (No uses for none); both
 // sorted by their labels in either direction; and the choice kept per
-// design by its file, and for the session without one.
+// design by its file, and for the session without one; and which features
+// have a value of their own.
 #include "UnitTests.hpp"
 #include "browser/ParameterLocations.hpp"
 
@@ -164,6 +165,28 @@ void readTests() {
   CHECK(found.value(QStringLiteral("free")).isEmpty());
 }
 
+// A feature's own fields are its values; a dimension of the sketch it uses,
+// a feature no field names and a formula give it none.
+void valueTests() {
+  QJsonArray box;
+  box.append(place("feature", "F3", "Box1", "", "F3"));
+  QJsonArray sketch;
+  sketch.append(place("sketch", "F1", "Sketch1", "", "F1"));
+  sketch.append(place("feature", "F2", "Loft1", "", "F2"));
+  QJsonArray references;
+  references.append(reference("dimension", onePath(sketch), "d1"));
+  references.append(reference("field", onePath(box), "width"));
+  references.append(reference("formula", QJsonArray(), "depth"));
+  QJsonObject width{{QStringLiteral("name"), QStringLiteral("width")}, {QStringLiteral("references"), references}};
+  QJsonArray parameters;
+  parameters.append(width);
+  const auto found = readParameterLocations(QJsonObject{{QStringLiteral("parameters"), parameters}});
+  CHECK(featureHasValues(found, QStringLiteral("F3")));
+  CHECK(!featureHasValues(found, QStringLiteral("F2"))); // its sketch's dimension
+  CHECK(!featureHasValues(found, QStringLiteral("F4"))); // none at all
+  CHECK(!featureHasValues({}, QStringLiteral("F3")));
+}
+
 void locationTests() {
   const auto found = readParameterLocations(answer());
   const QStringList names{QStringLiteral("width"), QStringLiteral("depth"), QStringLiteral("base"),
@@ -281,6 +304,7 @@ void choiceTests() {
 
 int parameterLocationsTests() {
   readTests();
+  valueTests();
   locationTests();
   nameTests();
   choiceTests();

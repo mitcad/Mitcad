@@ -53,8 +53,14 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Follows the fixtures' bodies and where they stand in the fingerprint
-    /// of an operation that keeps clear of them.
-    pub(super) fn cam_fixtures_fingerprint(&self, setup: &CamSetup, f: &mut Fingerprint) {
+    /// of an operation that keeps clear of them, the bodies' versions as
+    /// `version` gives them.
+    pub(super) fn cam_fixtures_fingerprint(
+        &self,
+        setup: &CamSetup,
+        f: &mut Fingerprint,
+        version: &dyn Fn(BodyUid) -> Option<u128>,
+    ) {
         let placed = match self.cam_fixtures_placed(setup) {
             Ok(placed) => placed,
             Err(why) => {
@@ -63,7 +69,7 @@ impl<K: Kernel> Document<K> {
             }
         };
         for fixture in &placed {
-            f.option(self.body_version(fixture.body), |f, v| {
+            f.option(version(fixture.body), |f, v| {
                 f.u128(v);
             });
             for row in &fixture.placement.linear {

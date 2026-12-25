@@ -4485,10 +4485,20 @@ and its faces keep their names.
   straight edge of the face to cut`). The kerfs run parallel to it, across
   the whole face and out through the board's sides; the face's outline
   must start at it (`From must be an end of the board`).
-- The thickness `T` is measured along the face's normal from the middle
-  of its outline (`the board's thickness cannot be measured from the
-  face` where no material is there), the board's length from the end
-  along the face.
+- The thickness `T` is measured along the face's normal under the
+  face's centre line at the board's middle or, when the kerfs do not find
+  the same wood under them (the middle lies over a kerf in the opposite
+  face, a step or a fold), at the bend's `distance`, if the wood there is
+  solid (`the board's thickness cannot be measured from the face` where no
+  material is there). On a board a Bend Board bent it ends before another
+  leg that lies past it, and is no more than before (`the board is 200.0 mm
+  thick 292.0 mm from the end, more than before it was bent: Kerf Cuts
+  needs a straight stretch of it`, at a closed fold). The board's length is
+  measured from the end along the face. A kerf may run over a window or a
+  notch cut right through the board: the wood is then measured in the strips
+  beside it, and there must be some (`there is no wood under the kerf 131.4
+  mm from the end`). On a bent board a window with another leg of it behind
+  is refused, as too thick there.
 
 **The bend.** `extent`: `in_longer_board` (default; `measure_to`
 `start`, the default, puts the first kerf `distance` from the end,
@@ -4505,17 +4515,18 @@ one plus `T`. `specify_by`:
 | `width_height` | the chord `width` and `height`: `R = (W²/4 + H²) / (2H)`, `θ = 4·atan(2H / W)` (right past 180°) | the same; the board must be the arc's length within 0.1 mm: `the board is too short for this width and height: it must be at least 471.1 mm long`, `the board is 128.9 mm longer than this width and height need` |
 | `width`, `height` | refused | one of them; the angle solved for the board's length |
 
-The angle is at most 360° (`the bend's angle is more than 360°: the board
-would overlap itself`).
+With square kerfs (ψ = 0) the angle is at most 360° (`the bend's angle is
+more than 360°: the board would overlap itself`); slanted kerfs have no
+such cap (see "Slanted kerfs and helices" below).
 
 The values are checked when the feature is added or edited, and a value
 out of range refuses the command (`the kerf cuts' radius must be greater
 than zero, got -300`): `radius`, `width`, `height`, `kerf_width`,
 `flute_length`, `diameter`, `min_thickness` and a ball's `tip` greater
 than zero; `distance`, a flat `tip` and `glue_gap` not negative; `angle`
-more than 0° and at most 360°; `included_angle` from 0° to less than
-180°. A value a choice needs and the definition leaves out is refused too
-(`the kerf cuts need a radius`).
+more than 0° and, at ψ = 0, at most 360°; `included_angle` from 0° to
+less than 180°. A value a choice needs and the definition leaves out is
+refused too (`the kerf cuts need a radius`).
 
 **The tool.** `tool`:
 
@@ -4570,6 +4581,67 @@ the kerfs.
 
 `{"query": "kerf_cuts", "uid": "F2"}`, `{"query": "kerf_cuts", "preview":
 true}`. The layout is not kept in the result store.
+
+**Slanted kerfs and helices.** `kerf_angle` ψ (an angle, left out = 0, from
+0° to less than 90°) turns the kerfs from square to the board's edges
+(ψ = 0) to slanted by ψ, so that the bent board winds as a helix instead
+of a ring. It is used by the `radius_angle`, `radius` and `angle` choices
+and ignored by the helix ones, which derive it. `hand` (`right`, default, or
+`left`) is the helix's hand, ignored at ψ = 0. With ψ > 0 the angle is not
+capped at 360° (the turns must not overlap instead, see below). The
+Width and Height choices describe a flat bend and refuse ψ > 0 (`Width and
+Height describe a flat bend: set the kerf angle to 0 or describe the
+helix`).
+
+`specify_by` gains, for an In Longer Board bend (`turns` N required, `the kerf
+cuts need their turns`; End to End takes no `turns`, it is ignored and the
+bend is the board's length):
+
+| `specify_by` | Gives | ψ |
+|---|---|---|
+| `helix_rise` | `radius`, `rise` P (mm a turn, along the helix's axis) | `atan(P / A)` |
+| `helix_gap` | `radius`, `turn_gap` g (mm between one turn and the next) | `atan(g / A) + asin(b / √(A² + g²))` |
+| `helix_height` | `radius`, `helix_height` H (mm, the whole helix) | solves `N·A·tan ψ + b·cos ψ = H` |
+
+with θ = 2π·`turns`.
+
+The values, `R_o` the outside radius, `A = 2π·R_o`, `N = θ / 2π`, `b` the
+board's width on the face (square to its length):
+
+| Quantity | Formula |
+|---|---|
+| rise per turn P | `A·tan ψ` |
+| gap between turns g | `P − b / cos ψ` |
+| height H | `N·P + b·cos ψ` |
+| board length used (on the centre line) | `R_o·θ / cos ψ` |
+| edge offset e | `(b / 2)·tan ψ` |
+
+Distance is measured along the board's centre line. `spacing`, `wood_between`
+and `arc_length` are square to the kerfs (where the board bends), `centers`
+along the centre line (`positions[i] / cos ψ`). The turns must not overlap
+when the angle is over 360° (`the helix's turns overlap by 40.2 mm: at this
+radius it needs a rise of at least 100.6 mm per turn (a kerf angle of at
+least 6.1°)`; `the board is wider than the helix's circumference (…
+mm): a helix this tight cannot pass one turn`). Also refused: `the kerf cuts'
+kerf angle must be from 0° to less than 90°`, `no helix of this radius has
+that gap: the board is too wide for it`, `a helix is at least as high as the
+board is wide (… mm)`, `no helix of this radius and turns is … mm high`,
+`too few turns to give a height: give a rise or a kerf angle instead`, and
+End to End `the board is too short to wind … mm high`.
+
+**The board's ends.** Each kerf's footprint on the centre line
+(`c ± w / (2·cos ψ)`) must lie on the board (`the bend runs 10.0 mm past the
+end of the board`; at ψ = 0 the check there always was). A slanted kerf whose
+corner on a long edge (`c ± (w / (2·cos ψ) + e)`) passes an end cuts out
+through the end face: the feature still cuts and warns (`the first kerf runs
+10.0 mm out through the end of the board: trim the end or move the bend in`,
+and `the last kerf runs … mm out through the far end of the board: …`).
+End to End the whole board's centre line is the bend.
+
+**The `kerf_cuts` query, slanted.** Only when ψ > 0 (at ψ = 0 the answer is
+exactly the one above): `kerf_angle_deg`, `hand`, `positions` (each kerf's
+distance from the end square to the kerfs), `edge_offset`, and with a helix
+`rise`, `turn_gap`, `helix_height`, `turns` and `board_length_used`.
 
 Code: `core/model/src/features/kerf_cuts.rs` (`layout.rs`, `profile.rs`),
 `core/model/src/document/kerf_cuts.rs`, `core/model-api/src/kerf_cuts.rs`.
@@ -6456,3 +6528,340 @@ of its parts, or on several copies without a boundary to tell them by.
 Code: `core/cam/src/ops/round.rs`, `core/model/src/document/cam/round.rs`.
 Tests: `core/cam/src/ops/round_tests.rs`,
 `core/model-tests/cam/src/round_finish_6017_tests.rs`.
+
+## Bend Board: `bend_board`
+
+```json
+{"type": "bend_board", "bends": [{"kerf_cuts": "F2", "amount": 100}]}
+{"type": "bend_board", "fixed": "other_end",
+ "bends": [{"kerf_cuts": "F7", "amount": "bend"}, {"kerf_cuts": "F9", "amount": 50}]}
+```
+
+Bends a board that earlier Kerf Cuts features cut (see [Kerf Cuts](#kerf-cuts-kerf_cuts)),
+treating each kerf as a hinge in the wood left under it. The result is
+real geometry: one solid under the board's body id, later features and
+other components can use it, and the faces keep their names (the pieces of
+a face the bend splits get `#k`), so a face named on the bent board names
+the same face at every Amount. The Kerf Cuts stay as they are: rolling the
+marker back before the Bend Board, or suppressing it, gives the flat board.
+
+**The bends.** `bends`, at least one (`Bend Board needs at least one Kerf
+Cuts to bend`), each `{"kerf_cuts": <uid>, "amount": <value>}`:
+
+- `kerf_cuts`: an earlier Kerf Cuts feature (`Box1 (F1) is not a Kerf Cuts
+  feature`), listed once (`KerfCuts1 is listed more than once`), all of one
+  board (`KerfCuts2 cuts another body than KerfCuts1: a Bend Board bends one
+  board`), and not one an earlier Bend Board bends (`KerfCuts1 is already
+  bent by BendBoard1: change its Amount there`). Of two Bend Boards of one
+  Kerf Cuts, however they came about, the later one in the timeline fails with
+  these words.
+- `amount`: how far that Kerf Cuts' bend is made, in per cent from 0 (flat)
+  to 100 (its target angle), a plain number without a unit (also in a
+  design in inches), and a value slot: a parameter or a Configuration row
+  moves the board between flat and bent. Out of range it is refused when
+  typed, and a parameter later set out of range fails the feature (`the
+  bend board's amount must be from 0 to 100, got 120`).
+
+`fixed` (`from_end`, default, or `other_end`): which end of the row of
+hinges stays where it is. The From end is the first bend's From (the end
+its Kerf Cuts measured from).
+
+**The hinges.** Each kerf of a Kerf Cuts bent by `amount` turns by
+`α = amount / 100 · θ / n` (θ the Kerf Cuts' angle, n its kerfs) about its
+pivot line, closing the kerf: the face cut into ends up inside the bend.
+The pivot line runs along the kerf, where it crosses the board's centre
+line, at a depth that follows the Kerf Cuts' `kerfs_close`, so that the
+kerfs close as the layout counted them:
+
+| `kerfs_close` | Pivot depth |
+|---|---|
+| `touching` | the kerf's depth `d` (the bottom of the kerf) |
+| `glue_gap` with `glue_gap` > 0 | `d` |
+| `glue_gap` without `glue_gap`, or 0 | `T`, the board's outside face |
+
+The board is split at each hinge by a rectangle in the plane of the pivot
+line, just larger than the board there: along the kerf over the board's
+whole width as its Kerf Cuts measured it (its bounding box across the
+board, so that long edges chamfered, rounded or rabbeted are split too),
+across from the face cut into to the far face (never an endless plane,
+which would also cut a leg an earlier bend turned past it), each segment
+between two hinges is moved rigidly (the fixed end's segment stays, each
+further one turns with every hinge between it and that end; a segment that a
+window or a slot parts into strips is all of them), the wood
+under a kerf whose pivot lies inside the board is filled by the board's
+own section there turned about the pivot line by α (an exact sector, its
+edges' chamfers and rounds too), and all is united. Wood across the kerf or
+in it is not stretched: its halves close on each other. With the pivot on the
+outside face there is no fill: the segments overlap a little on the inside
+and the union takes the overlap in.
+
+**Several bends.** One Bend Board bends several Kerf Cuts of a board, each
+by its own Amount, when their kerfs are parallel (`KerfCuts2's kerfs are not
+parallel to KerfCuts1's: bend them with a Bend Board each`); their hinges
+form one row along the board, and the kerfs of one may not lie between two
+of another (`KerfCuts2's kerfs lie between KerfCuts1's`) nor overlap a
+kerf of another, closer to it than half their widths at the face together
+(`KerfCuts2 has a kerf where KerfCuts1 has one`). A Kerf Cuts on
+the opposite face turns the other way, closing its own kerfs: one Bend
+Board makes a Z, up and down. Kerf Cuts left out can be bent by a later Bend
+Board on the already bent board: each Kerf Cuts' kerfs are taken where the
+Bend Boards between it and this one moved them (`KerfCuts2's kerfs cross a
+bend BendBoard1 already made` when an earlier bend split them). A kerf
+reaches as far as the wood it was cut into, not on over a notch, so that a
+tray whose flaps' kerfs were all cut flat bends in any order. Notches and
+windows cut after the Kerf Cuts count as well, as they were on the board
+right before the first bend or switch after it; those cut while the board is
+bent count as they would be on the board made flat. Where it cannot be made
+flat, the message goes on `: a notch where they end has to be cut before the
+board is bent, as it cannot be laid flat now: …` with the reason, and for a
+board scaled since then `: Body1 is no longer the board BendBoard1 bent`.
+Wood joined later never makes a kerf longer. A Kerf Cuts
+made after a Bend Board, on a straight leg of the bent board, is taken as
+it is. The Kerf Cuts of one Bend Board must lie on one straight stretch of
+the board, the first one's face or the face opposite (each pivot no
+farther from the first's face than the board is thick): two on either
+side of a bend an earlier Bend Board made, or one made afterwards on a leg
+it turned, are refused (`KerfCuts1 and KerfCuts3 lie on either side of a
+bend BendBoard1 made: bend them with a Bend Board each`; on a board made
+bent, or bent by several Bend Boards before, `KerfCuts3 is not on the
+board's straight stretch that KerfCuts1 is on: bend them with a Bend Board
+each`).
+
+**Slanted kerfs and helices.** A Kerf Cuts with a kerf angle ψ turns about
+its slanted kerfs, so the bent board winds as a helix. The hinges of one
+Bend Board must be parallel: on the opposite face, slanted kerfs that are
+parallel to the first's have the other hand (the message adds `(on the
+opposite face, parallel kerfs need the other hand)`). A kerf that runs out
+through the board's end is a hinge where it is in the board.
+
+**Moved boards.** A Move/Copy or Align of the board between its Kerf Cuts
+and its Bend Board is followed: the board bends where it is.
+
+**Failures.** A Kerf Cuts that is suppressed, failed or has no result:
+`Bend Board needs KerfCuts1, which failed` (`which is suppressed`, `which
+has no result`). A board changed after its Kerf Cuts so that a kerf is no
+longer where the Kerf Cuts cut it (the Bend Board looks for each kerf's
+void, half its depth under the face, and finds wood): `KerfCuts1's kerfs
+are not where it cut them: the board was changed after it`. A board changed
+after its Kerf Cuts
+so that the rectangle at a kerf no longer divides it (a cut through
+the board across a kerf, a split), or leaves one of its strips undivided (a
+kerf filled up past the face): `the board was changed after KerfCuts1:
+the kerfs no longer divide it`. Wood joined to one leg only may reach over a
+kerf, in its mouth and above the face, and goes with that leg; what stands
+0.5 mm or less over the face there is refused in the same words. Wood added in a kerf after its Kerf Cuts,
+past the pivot line: `the wood under KerfCuts1's kerfs cannot be turned: …`
+with the kernel's reason. A union that is not one solid: `the bent board
+does not come out as one solid`. A Kerf Cuts that cuts another board
+than the first one's when the Bend Board is evaluated says so as `check`
+does (`KerfCuts2 cuts another body than KerfCuts1: a Bend Board bends one
+board`).
+
+**The bend as a query.**
+
+| Query | Fields | Result |
+|---|---|---|
+| `bend_board` | `uid` (a Bend Board feature), or `preview: true` for the previewed `add_feature` or `edit_feature` | `uid`, `name`, `status`, `fixed` and `error` (not with `preview`), and from the last evaluation `bends`, `hinges` and `axis`, below. Refused: `preview` with no Bend Board being previewed (`no Bend Board feature is being previewed`) |
+
+`{"query": "bend_board", "uid": "F3"}`, `{"query": "bend_board",
+"preview": true}`:
+
+- `bends`, one per Kerf Cuts in the order given: `kerf_cuts` (its uid),
+  `amount` (per cent), `turned_deg` (the angle bent, `amount` of
+  `target_deg`), `target_deg` (the Kerf Cuts' angle), `hinges` (its kerfs),
+  `per_hinge_deg` (α), `opening` (how open each kerf still is at the face,
+  `w − 2·p·tan(α / 2)` for a kerf `w` wide at the face pivoting `p` under
+  it, 0 when that is less: closed) and `radius` (the
+  circle through its pivot lines, `spacing / (2·sin(α / 2))`; null for one
+  kerf or a flat board) and `other_way` (`true` only when this Kerf Cuts is
+  on the face opposite to the first bend's, so its hinges turn the other
+  way; no key otherwise);
+- `hinges`, in order along the row: `at` (the pivot's distance from the
+  first bend's From end, where the board is now, measured along its `x′`,
+  square to its kerfs: for square kerfs along the board, for slanted ones
+  the Kerf Cuts' `positions`, not the `centers` on the centre line) and
+  `kerf_cuts`; only `at`, not the pivots nor the segments' motions, which
+  the feature keeps with its result for later Bend Boards and switches;
+- `axis`: the direction the hinges turn about (along the first Kerf Cuts'
+  kerfs, right-handed).
+
+The bend is not kept in the result store; a design opened again bends the
+board again.
+
+Code: `core/model/src/features/bend_board.rs` (`bend_board/hinges.rs`),
+`core/model/src/document/bend_board.rs`, `core/model-api/src/bend_board.rs`.
+Tests: `hinges.rs` (the hinge math),
+`core/model-tests/features-solid/src/bend_board_tests.rs` (mock kernel),
+`tools/cli/tests/bend_board.json` (ctest `cli.bend_board`, OCCT: a V-fold
+at 100, 50 and 0 % and Other End, blocklayer's pivot on the outside face, a
+U in one and in two Bend Boards, a Z, a bounded split of a bent board, a
+hole made flat, a helix and which way it winds, a curled board's lip, a
+board cut apart under a kerf, an L's two legs refused, chamfered long
+edges inside and outside, a Kerf Cuts on a bent board's outside, slanted
+kerfs beside a helix's turns, also on a turned board, a hole on a kerf, two
+legs of two Bend Boards refused, windows and forks cut before the bend) and
+`tools/cli/tests/bend_board_reopened.json` (`cli.bend_board_reopened`, the
+design saved and opened again).
+
+## Flatten Board and Bend Again: `flatten_board`, `bend_again`, `switch_board`
+
+```json
+{"type": "flatten_board", "body": "F1.b0"}
+{"type": "bend_again", "body": "F1.b0", "flatten": "F4"}
+```
+
+A board that Bend Boards bent is one body with two shapes, switched in the
+timeline: a Flatten Board lays it flat, a Bend Again bends it back. The body
+keeps its id, and wood cut or joined in either shape is cut or joined in
+both. `switch_board`, below, adds the right one of the two.
+
+| Feature | Field | Meaning |
+|---|---|---|
+| `flatten_board` | `body` | the bent board: the body the Bend Boards bent, or a copy of it Move/Copy made |
+| `bend_again` | `body` | the flattened board, or a copy of it Move/Copy made |
+| `bend_again` | `flatten` | the Flatten Board it undoes: the board's last switch between flat and bent (`Box2 (F5) is not a Flatten Board feature`) |
+
+**What they do.** All bends in effect open together, and close together to
+their Bend Boards' own Amounts, where the board is then: Move/Copy and Align
+between the switches are followed, and a copy switches on its own. A board
+nothing changed is the very board it was on the other side: flattened, the
+one before its first bend; bent again, the one that was flattened.
+
+Whatever feature changed the board, the wood gone or added goes with the leg
+it lies in: a hole drilled through a bend is on the flat board what bending
+turns into that hole. Bend Again turns a change's section in a hinge's plane
+round the bend with the wood the bend stretches. Only the changes are bent,
+so what was cut from that wood while the board was bent stays cut, except
+where wood put back beside the hinge while the board was flat brings its
+whole section round the bend again. Wood on one side of a bend goes with that
+leg also where it meets the other one's wood in the hinge's plane. A change
+of faces alone, with no wood gone or added (Split Face), is not on the other
+shape; it is there again in the shape it was made in.
+
+**How exact.** A kerf's outside stretches as the board bends. A hole of
+diameter D drilled along a bend's bisector, centred on one hinge turning α,
+is on the flat board, r below the pivot, `(D − 2·r·sin(α/2)) / cos(α/2)` wide
+along the board, its walls leaning α/2:
+
+| Hole of 10 mm | Flat width at the pivot | Flat width at the outside | Lean |
+|---|---|---|---|
+| 10° hinge, 3 mm of wood | 10.04 | 9.51 | 5° |
+| 90° fold, 2 mm of wood | 14.14 | 10.14 | 45° |
+
+That is the shape to machine. The leaning walls are exact in the model; a
+three-axis router cuts them square. Real wood also squeezes on the inside of
+a bend, which the model, pivoting where Bend Board does, leaves out.
+
+Limits at the hinges:
+
+- A cut wholly in the wood a bend stretches has no width on the flat board:
+  Flatten Board warns, and Bend Again brings the cut back.
+- The same pocket at a hinge leaves slightly different stretched wood when
+  it is cut before the Bend Board and when it is cut flat after it.
+- A flat board cut off exactly at a hinge keeps that hinge's stretched wood,
+  a lip, once it is bent.
+- With the pivot on the board's outside face (`kerfs_close` `glue_gap`
+  without `glue_gap`), wood beyond that face under a hinge gets a turned
+  section from Bend Again and none from Bend Board.
+
+**Kerf Cuts and Bend Boards among the switches.** Kerf Cuts measures a
+flattened board as a flat one. A Kerf Cuts made while the board is flat can
+be bent by a Bend Board after Bend Again; before it a Bend Board is refused
+(`Body1 is flattened by FlattenBoard1: bend it again first`). Kerfs cut on
+the **bent** board that a later Bend Board must follow through another bend
+or a switch must be parallel to the face the first bend's kerfs were cut
+into: edge kerfs after a face bend are refused, and so are face kerfs after
+an edgewise bend, and kerfs cut into a raised block or a thicker leg
+(`KerfCuts3's kerfs are not found on the board as it was before BendBoard1
+bent it`). Also refused: `KerfCuts3's kerfs cross a bend BendBoard1 made`,
+and `KerfCuts3's kerfs cannot be followed through BendBoard2: the leg it
+bends is not found on the flat board`.
+
+**Refused.** The feature fails:
+
+- Flatten Board: a board no Bend Board in effect bent, also when its Bend
+  Board failed or is suppressed (`Body1 is not bent by a Bend Board`); a flat
+  one (`Body1 is already flat`); a piece split off a bent board (`Body2 was
+  split off a bent board and cannot be switched: copy the board with Move/Copy
+  and cut each copy instead`); a board cut through at a hinge that held
+  together only where a kerf closed (`the board is cut through under a kerf
+  of KerfCuts1: flat, it would fall apart`).
+- Bend Again: a board that is not flat by this Flatten Board (`Body1 is not
+  flattened by FlattenBoard1`); a Flatten Board that is suppressed, failed or
+  without a result (`Bend Again needs FlattenBoard1, which is suppressed`,
+  `which failed`, `which has no result`); a board that only holds together
+  flat (`Body1 would fall apart once it is bent: the wood of Box2 is joined
+  to nothing there`).
+- Both: a board scaled, mirrored or otherwise changed as a whole, and a
+  mirrored or patterned image of it (`Body1 is no longer the board BendBoard1
+  bent`; a Body Transfer of the board ends its switching with the same words:
+  use Move to Component, which takes its features along); a body that has none of the board's wood left, such as a block that
+  was joined to it, cut off again and kept the body's id (`Body1 has none of
+  the wood of the board BendBoard1 bent`); wood joined across a bend (`Box2
+  joins wood across the bend of KerfCuts1: join it to one side of the bend`;
+  for Bend Again, wood with a part on neither leg, or that the bend would
+  tear off wood that goes with the other leg); changes that cannot be carried
+  exactly (`the changes made to Body1 since BendBoard1 cannot be told apart`,
+  `the wood two parts of the board have in common cannot be told apart`, or
+  the geometry kernel's own words; Bend Again also `the wood under KerfCuts1's
+  kerfs cannot be turned: …`).
+
+**Warnings**, the result standing: `Box2 cuts only the wood stretched by the
+bend of KerfCuts1: there is nothing of it on the flat board`; `the wood Box2
+added overlaps the board once it is flat` (`once it is bent`), the two
+united. Wood joined to one leg that only touches another part of the board on
+the other side, without overlapping it, unites with it without a warning.
+
+**The switch.** `{"cmd": "switch_board", "body": "F1.b0", "to": "flat"}`
+switches the board at the timeline marker; `to` is `flat` or `bent`. It is one
+undo step, `Flatten Board` or `Bend Again`.
+
+- It adds a Flatten Board or a Bend Again to the body's component and answers
+  `{"added": "F5", "status": "ok"}`, with `warnings` as `add_feature` gives
+  them.
+- A switch that would fail adds nothing: the command is refused with the
+  feature's message (`Box2 joins wood across the bend of KerfCuts1: join it to
+  one side of the bend`), and the design and its undo and redo steps stay as
+  they were. Only the switch's own failure refuses it, not that of another
+  feature. (`add_feature` of either type keeps a feature that fails, as of any
+  type.)
+- It removes the board's last switch instead, answering `{"removed": "F5"}`,
+  when nothing has happened to the board since: no feature between that
+  switch and the marker names the board, has looked at it (a cut that misses
+  it, an Envelope of its component) or changes it (a Move/Copy of it counts),
+  and no feature in the timeline depends on the switch. A suppressed or
+  failed feature between them always counts, whatever it is: what it will do
+  is not known. A feature behind the marker counts when it names the board,
+  or when it looked at the board or changed it as it was last built: it was
+  made on the shape this switch gives. A copy's switch that goes on from its original is not removed
+  for the copy. Nor is a switch removed while a CAM operation is `up_to_date`
+  whose toolpath depends on the board itself and not only on the stock's box:
+  for example one with a face or an edge of the board as its input, or one
+  that machines its setup's bodies in 3 axes.
+- So such a toolpath, out of date on the other shape, is `up_to_date` again
+  without computing it once the board is switched back and nothing else
+  changed it. (One that depends only on the stock's box is out of date only
+  where the box is another.) A toolpath computed before the first Bend Board
+  has to be computed once more on the flattened board. With toolpaths on both
+  shapes only the one computed last comes back; where each is computed again
+  after every switch, every switch stays and the timeline gets a new one each
+  time.
+- Refused, nothing added: `Body1 is already flat`, `Body1 is already bent`,
+  `Body1 is not bent by a Bend Board`, `Body2 was split off a bent board and
+  cannot be switched: copy the board with Move/Copy and cut each copy
+  instead`, `body F9.b0 does not exist`.
+
+**The boards as a query.** `{"query": "board_states"}` lists the bodies at
+the timeline marker that a Bend Board bent, copies included:
+`[{"body": "F1.b0", "shape": "flat", "last_switch": "F5"}]`. `shape` is
+`flat` or `bent`; `last_switch` is the board's last Flatten Board or Bend
+Again, a copy's maybe its original's, and null when it was never switched.
+
+Code: `core/model/src/features/flatten_board.rs` and `bend_again.rs`,
+`core/model/src/features/bend_board/pairs.rs` and `sections.rs`,
+`core/model/src/document/board_switch.rs`,
+`core/model-api/src/board_switch.rs`. Tests:
+`core/model-tests/features-solid/src/flatten_board_tests.rs` and
+`bend_again_tests.rs` (mock kernel), `tools/cli/tests/flatten_board.json` and
+`flatten_board_reopened.json` (ctests `cli.flatten_board`,
+`cli.flatten_board_reopened`, OCCT).

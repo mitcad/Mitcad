@@ -585,6 +585,8 @@ fn renamed<K: Kernel>(
         || source.flex.is_some()
         || source.drawn.is_some()
         || source.kerf_cuts.is_some()
+        || source.bend_board.is_some()
+        || source.board_pairs.is_some()
         || source.router.is_some()
         || source.path_limits.is_some()
         || source.curve_equations.is_some()
@@ -669,6 +671,7 @@ fn renamed<K: Kernel>(
         pattern_anchor: source.pattern_anchor.clone(),
         sweep_place: source.sweep_place,
         move_basis: source.move_basis,
+        moved: source.moved,
         sketch: None,
         changes: Changes::new(changes),
         owners,
@@ -707,6 +710,8 @@ fn renamed<K: Kernel>(
         setback_corners: names.json(&source.setback_corners)?,
         made_from,
         kerf_cuts: None,
+        bend_board: None,
+        board_pairs: None,
         router: None,
         found_edges: source.found_edges.iter().map(|e| names.edge(e)).collect(),
         gone_edges: Vec::new(),

@@ -1457,6 +1457,11 @@ pub(crate) fn check_bodies(ctx: &CheckContext<'_>, bodies: &[BodyUid]) -> Result
     Ok(())
 }
 
+/// What a copying Move names its copies' faces by.
+pub(crate) fn copy_instance(uid: FeatureUid) -> Instance {
+    Instance::new(uid, 1)
+}
+
 /// Moves the bodies, or copies them with `copy`: the output shared by
 /// moves, alignments and scales.
 pub(crate) fn place_bodies<K: Kernel>(
@@ -1471,7 +1476,7 @@ pub(crate) fn place_bodies<K: Kernel>(
     let mut made_from = std::collections::BTreeMap::new();
     for (j, body) in bodies.iter().enumerate() {
         let shape = ctx.body(*body)?;
-        let instance = copy.then_some(Instance::new(ctx.uid, 1));
+        let instance = copy.then_some(copy_instance(ctx.uid));
         // A rigid motion moves the body as a location on its own shape, its
         // faces keeping their display meshes (mitcad#838); a scale copies.
         let moved = if transform.is_rigid() {
@@ -1495,6 +1500,7 @@ pub(crate) fn place_bodies<K: Kernel>(
         sheets,
         changes,
         made_from,
+        moved: transform.is_rigid().then_some(*transform),
         ..FeatureOutput::default()
     })
 }
@@ -1585,7 +1591,13 @@ impl<K: Kernel> Evaluate<K> for MoveDef {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::store::ResultStore;
+    use crate::test_support::{block, def};
+    use crate::testing::MockKernel;
+    use crate::{Document, FeatureStatus};
 
     fn near(a: Vec3, b: Vec3) -> bool {
         (0..3).all(|i| (a[i] - b[i]).abs() <= 1e-12)
@@ -1639,5 +1651,57 @@ mod tests {
         let written = serde_json::to_value(&spec).unwrap();
         assert_eq!(written["origin"], "middle", "{written}");
         assert!(written.get("from").is_none(), "{written}");
+    }
+
+    /// What the feature's result says it moved its bodies by.
+    fn moved(doc: &Document<MockKernel>, uid: FeatureUid) -> Option<Transform> {
+        let result = doc.feature_result(uid).expect("a result");
+        result.output.as_ref().expect("an output").moved
+    }
+
+    /// Move/Copy and Align keep the rigid motion they made, a copy too, also
+    /// in a result read back from the store; a Scale keeps none.
+    #[test]
+    fn a_move_keeps_its_transform() {
+        let folder = std::env::temp_dir().join(format!("mitcad-moved-{}", std::process::id()));
+        let store = || ResultStore::new(&folder, "test build");
+        let mut b = block();
+        let mut add = |value: serde_json::Value| {
+            let uid = b.doc.add_feature(&def(value), None).unwrap().uid;
+            assert_eq!(b.doc.status(uid), Some(&FeatureStatus::Ok));
+            uid
+        };
+        let shift = serde_json::json!({"type": "translate_xyz", "x": 10, "y": 5, "z": 0});
+        let shifted = add(serde_json::json!({"type": "move", "bodies": ["F2.b0"],
+                                             "transform": shift}));
+        let copied = add(
+            serde_json::json!({"type": "move", "bodies": ["F2.b0"], "copy": true,
+                                            "transform": shift}),
+        );
+        let aligned = add(serde_json::json!({"type": "align", "bodies": ["F2.b0"],
+            "from": {"type": "point", "point": {"type": "fixed", "point": [1, 2, 3]}},
+            "to": {"type": "point", "point": {"type": "origin"}}}));
+        let scaled = add(serde_json::json!({"type": "scale", "bodies": ["F2.b0"],
+            "point": {"type": "origin"}, "scale": {"type": "uniform", "factor": 2}}));
+        let expected = [
+            (shifted, Some(Transform::translation([10.0, 5.0, 0.0]))),
+            (copied, Some(Transform::translation([10.0, 5.0, 0.0]))),
+            (aligned, Some(Transform::translation([-1.0, -2.0, -3.0]))),
+            (scaled, None),
+        ];
+        for (uid, motion) in expected {
+            assert_eq!(moved(&b.doc, uid), motion, "{uid}");
+        }
+
+        b.doc.set_result_store(Some(store()));
+        b.doc.persist_results(Duration::ZERO);
+        let mut opened = Document::from_json(&b.doc.to_json(), MockKernel::default()).unwrap();
+        opened.set_result_store(Some(store()));
+        opened.recompute();
+        for (uid, motion) in expected {
+            assert!(opened.stats().restored.contains(&uid), "{uid}");
+            assert_eq!(moved(&opened, uid), motion, "{uid}");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

@@ -127,6 +127,9 @@ pub struct MockKernel {
     pub boolean_fail_targets: RefCell<BTreeSet<String>>,
     /// A boolean fails when its tool has this exact shape history.
     pub boolean_fail_tools: RefCell<BTreeSet<String>>,
+    /// An intersection finds nothing, without an error, when its tool has
+    /// this exact shape history, however the two lie.
+    pub intersect_empty_tools: RefCell<BTreeSet<String>>,
     /// Operations that fail with this text, as the geometry kernel's
     /// (mitcad#1612: a text with its places, `placed_error`'s tail, or an
     /// older one that names faces, edges and points).
@@ -328,6 +331,12 @@ pub struct MockKernel {
     /// the first piece below it along the normal, the second above
     /// (mitcad#714); otherwise each piece keeps the body's bounds.
     pub split_bounds: Cell<bool>,
+    /// `split_body` into two by a flat patch (a face `patch_regions` made)
+    /// square to an axis cuts the bounds there as `split_bounds` does, the
+    /// piece on its high side first: the patch's normal is not known, so
+    /// the order says nothing of which side is which (Bend Board finds its
+    /// sides by where the pieces lie).
+    pub split_patch_bounds: Cell<bool>,
     /// `face_geometries` and `edge_geometries` describe every face and
     /// edge as `face_geometry` (else `face_plane`) and `edge_geometry` do
     /// (mitcad#714); otherwise the kernel has neither.
@@ -743,6 +752,10 @@ pub struct MockKernel {
     /// cylinder, cone, sphere or torus `surfaces` gives it (a plane when
     /// it gives none), or on none when `surfaces` gives another kind.
     pub spline_faces: RefCell<BTreeSet<String>>,
+    /// With `copies_by_bounds`: boxes `points_inside` takes as outside
+    /// every shape, the voids a cut leaves that a shape's bounds do not
+    /// show (Bend Board's kerfs).
+    pub hollows: RefCell<Vec<BoundingBox>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -2059,6 +2072,13 @@ impl Kernel for MockKernel {
         if self.boolean_fail_tools.borrow().contains(&tool.history) {
             return Err(KernelError::failed("tool Boolean failed"));
         }
+        if op == BooleanOp::Intersect && self.intersect_empty_tools.borrow().contains(&tool.history)
+        {
+            return Ok(BooleanOutput {
+                pieces: Vec::new(),
+                touched: vec![false; targets.len()],
+            });
+        }
         let mut touched = self
             .touch
             .borrow()
@@ -2532,11 +2552,23 @@ impl Kernel for MockKernel {
     ) -> Result<Vec<MockShape>, KernelError> {
         self.call("split_body")?;
         let count = self.split.get().unwrap_or(2);
-        // With `split_bounds`: the axis and place of a plane square to it.
+        // With `split_bounds` (`split_patch_bounds`): the axis and place
+        // of a plane (a patch) square to it.
         let cut = match tool {
             ToolInput::Plane { origin, normal } if self.split_bounds.get() && count == 2 => (0..3)
                 .find(|&i| (normal[i].abs() - 1.0).abs() < 1e-9)
                 .map(|axis| (axis, origin[axis], normal[axis] > 0.0)),
+            ToolInput::Face { shape, .. }
+                if self.split_patch_bounds.get()
+                    && count == 2
+                    && shape.history.starts_with("patch(") =>
+            {
+                shape.bounds.and_then(|b| {
+                    (0..3)
+                        .find(|&i| (b.max[i] - b.min[i]).abs() < 1e-9)
+                        .map(|axis| (axis, b.min[axis], false))
+                })
+            }
             _ => None,
         };
         // With `split_keys` (mitcad#5763): the cut face named after the
@@ -4070,9 +4102,12 @@ impl Kernel for MockKernel {
             return Err(KernelError::Unsupported("point classification"));
         }
         let b = shape.bounds.ok_or(KernelError::failed("no bounds"))?;
+        let hollows = self.hollows.borrow();
+        let within =
+            |p: &[f64; 3], b: &BoundingBox| (0..3).all(|i| p[i] > b.min[i] && p[i] < b.max[i]);
         Ok(points
             .iter()
-            .map(|p| (0..3).all(|i| p[i] > b.min[i] && p[i] < b.max[i]))
+            .map(|p| within(p, &b) && !hollows.iter().any(|hollow| within(p, hollow)))
             .collect())
     }
 
@@ -5349,6 +5384,7 @@ impl Kernel for MockKernel {
             fail_text: self.fail_text.clone(),
             boolean_fail_targets: self.boolean_fail_targets.clone(),
             boolean_fail_tools: self.boolean_fail_tools.clone(),
+            intersect_empty_tools: self.intersect_empty_tools.clone(),
             out_of_memory: self.out_of_memory.clone(),
             touch: self.touch.clone(),
             join_parts: self.join_parts.clone(),
@@ -5397,6 +5433,7 @@ impl Kernel for MockKernel {
             face_areas: self.face_areas.clone(),
             item_boxes: self.item_boxes.clone(),
             split_bounds: self.split_bounds.clone(),
+            split_patch_bounds: self.split_patch_bounds.clone(),
             lists_geometry: self.lists_geometry.clone(),
             thread_pieces: self.thread_pieces.clone(),
             face_aliases: Arc::clone(&self.face_aliases),
@@ -5442,6 +5479,7 @@ impl Kernel for MockKernel {
             taper_takes_whole_face: self.taper_takes_whole_face.clone(),
             split_keys: self.split_keys.clone(),
             replaces_faces: self.replaces_faces.clone(),
+            hollows: self.hollows.clone(),
             ..MockKernel::default()
         })
     }

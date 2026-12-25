@@ -405,6 +405,9 @@ struct DocumentSnapshot {
   // Sheet-metal bodies (mitcad#210): the `sheet_bodies` query's entries
   // (body, rules and their name and values, Flat Pattern state).
   QJsonArray sheets;
+  // Boards that a Bend Board bent: the `board_states` query's entries
+  // (body, shape, last switch between flat and bent).
+  QJsonArray boardStates;
   // Motion studies and contact sets (mitcad#454): the `motion_studies` and
   // `contact_sets` queries' entries.
   QJsonArray motionStudies;
@@ -711,6 +714,9 @@ struct DocumentSnapshot {
   int occurrenceDof(const QString& uid) const;
   // A sheet-metal body's entry of `sheets`, or an empty object.
   QJsonObject sheet(const QString& body) const;
+  // The shape a board that a Bend Board bent has now, "flat" or "bent";
+  // empty for every other body.
+  QString boardShape(const QString& body) const;
   // A motion study or a contact set by name (mitcad#454), or an empty
   // object.
   QJsonObject motionStudy(const QString& name) const;

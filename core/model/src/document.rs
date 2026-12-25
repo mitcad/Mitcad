@@ -7824,6 +7824,11 @@ mod flex;
 pub use flex::{EndPortView, FlexLength, FlexTypeWrite, PortsSeen};
 // Kerf Cuts features: their layouts (mitcad/Mitcad#964).
 mod kerf_cuts;
+// Bend Boards: their hinges and reports.
+mod bend_board;
+// A bent board's two shapes: its state and the switch between them.
+mod board_switch;
+pub use board_switch::{BoardState, Switched};
 // The direction of gravity (mitcad#1713, Part B).
 mod gravity;
 // A Flex item let hang (mitcad#1713).

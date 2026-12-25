@@ -490,11 +490,12 @@ impl<K: Kernel> Document<K> {
         machine: Option<&CamMachine>,
         op: &CamOperation,
         f: &mut Fingerprint,
+        version: &dyn Fn(BodyUid) -> Option<u128>,
     ) {
         if !matches!(op.kind, OperationKind::Deburr { .. }) {
             return;
         }
-        self.cam_fixtures_fingerprint(setup, f);
+        self.cam_fixtures_fingerprint(setup, f, version);
         if let Some(machine) = machine {
             for part in &self.cam_spindle_model(machine, op.tool).parts {
                 f.str(&serde_json::to_string(&part.shape).unwrap_or_default());

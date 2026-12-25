@@ -2313,6 +2313,13 @@ target_sources(mitcad PRIVATE commands/DogboneCommands.cpp)
 # Kerf Cuts in the Solid tab's Modify group (mitcad/Mitcad#964): kerfs cut
 # into a board so that it bends to a radius.
 target_sources(mitcad PRIVATE commands/KerfCutsCommands.cpp)
+# Bend Board, right after Kerf Cuts: bends a board the Kerf Cuts cut around
+# each kerf.
+target_sources(mitcad PRIVATE commands/BendBoardCommands.cpp)
+# Flatten Board and Bend Again, right after Bend Board: a bent board
+# switched between its two shapes, also from its row in the Browser.
+target_sources(mitcad PRIVATE commands/BoardSwitchCommands.cpp commands/BoardSwitchCommands.hpp
+               browser/BrowserBoard.hpp)
 # Mortise and Tenon: a tenon on one body's end face and its mortise in
 # another body (mitcad#1012).
 target_sources(mitcad PRIVATE commands/MortiseTenonCommands.cpp)

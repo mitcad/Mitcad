@@ -98,6 +98,7 @@
 #include "browser/BrowserController.hpp"
 #include "browser/ComponentColors.hpp"
 #include "browser/ComponentOrigin.hpp"
+#include "browser/ParameterLocations.hpp"
 #include "browser/SketchPlace.hpp"
 #include "browser/ConfigurationBar.hpp"
 #include "browser/TimelineWidget.hpp"
@@ -1939,7 +1940,7 @@ void MainWindow::registerCommands() {
   registerPulleyCommands(*m_registry, *this);
   // Bearing (mitcad#577) after Pulley.
   registerBearingCommands(*m_registry, *this);
-  registerModifyCommands(*m_registry, *this);
+  registerModifyCommands(*m_registry, *this, *this, [this] { return m_selection; });
   // SHEET PARTS (mitcad#210, mitcad#2602): its features with the main window's actions
   // in their sections (mitcad#1778, MainWindowSheet.cpp).
   registerSheetActions();
@@ -4880,8 +4881,24 @@ void MainWindow::editFeature(const QString& uid) {
     } catch (const std::exception&) {
       why.clear(); // the plain notice
     }
-    qInfo().noquote() << QStringLiteral("Edit of %1 (%2): no edit panel%3; Edit Parameters offered")
-                             .arg(uid, type, why.isEmpty() ? QString() : QStringLiteral(" (") + why + QLatin1Char(')'));
+    // Edit Parameters only for a feature that has a value there: a step such
+    // as Flatten Board has none to change.
+    bool values = true;
+    try {
+      values = featureHasValues(
+          readParameterLocations(queryObject({{QStringLiteral("query"), QStringLiteral("parameter_locations")}})), uid);
+    } catch (const std::exception&) {
+      values = true; // not known: offered, as the table opens for any feature
+    }
+    qInfo().noquote() << QStringLiteral("Edit of %1 (%2): no edit panel%3%4")
+                             .arg(uid, type, why.isEmpty() ? QString() : QStringLiteral(" (") + why + QLatin1Char(')'),
+                                  values ? QStringLiteral("; Edit Parameters offered") : QString());
+    if (!values) {
+      showStatus(why.isEmpty() ? tr("This feature has no edit panel yet.")
+                               : tr("Its panel cannot edit this feature: %1").arg(why),
+                 NoticeLevel::Information);
+      return;
+    }
     showActionStatus(why.isEmpty()
                          ? tr("This feature has no edit panel yet. Its values can be changed in Edit Parameters.")
                          : tr("Its panel cannot edit this feature: %1 Its values can be changed in Edit Parameters.")

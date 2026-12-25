@@ -104,6 +104,9 @@
             "solid.align",
             "-",
             "solid.kerf_cuts",
+            "solid.bend_board",
+            "solid.flatten_board",
+            "solid.bend_again",
             {
               "submenu": "Joinery",
               "entries": ["solid.dogbone", "solid.mortise_tenon"]
